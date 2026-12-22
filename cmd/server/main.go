@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"os"
 	"os/signal"
 	"syscall"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/csjony/go-ledger/internal/demo"
 	"github.com/csjony/go-ledger/internal/httpapi"
 	"github.com/csjony/go-ledger/internal/ledger"
 )
@@ -29,9 +31,9 @@ func run(log *slog.Logger) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	dsn := os.Getenv("DATABASE_URL")
-	if dsn == "" {
-		return errors.New("DATABASE_URL is not set")
+	dsn, err := databaseURL()
+	if err != nil {
+		return err
 	}
 	pool, err := pgxpool.New(ctx, dsn)
 	if err != nil {
@@ -43,11 +45,18 @@ func run(log *slog.Logger) error {
 	if err := l.Migrate(ctx); err != nil {
 		return err
 	}
+	isDemo := os.Getenv("LEDGER_DEMO") == "true"
+	if isDemo {
+		if err := demo.Seed(ctx, l); err != nil {
+			return err
+		}
+		log.Info("demo books loaded")
+	}
 
 	addr := ":" + envOr("PORT", "8080")
 	srv := &http.Server{
 		Addr:              addr,
-		Handler:           httpapi.New(l, log),
+		Handler:           httpapi.New(l, log, httpapi.Options{Demo: isDemo}),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
 		WriteTimeout:      10 * time.Second,
@@ -69,6 +78,24 @@ func run(log *slog.Logger) error {
 		log.Info("shutting down")
 		return srv.Shutdown(shutdownCtx)
 	}
+}
+
+// databaseURL reads DATABASE_URL, or builds it from a Neon connection string
+// (NEON_URL) and a database name (DEMO_DB), the way the hosted demo is set up.
+func databaseURL() (string, error) {
+	if dsn := os.Getenv("DATABASE_URL"); dsn != "" {
+		return dsn, nil
+	}
+	neon := os.Getenv("NEON_URL")
+	if neon == "" {
+		return "", errors.New("DATABASE_URL is not set")
+	}
+	u, err := url.Parse(neon)
+	if err != nil {
+		return "", errors.New("NEON_URL is not a valid URL")
+	}
+	u.Path = "/" + envOr("DEMO_DB", "ledger")
+	return u.String(), nil
 }
 
 func envOr(key, fallback string) string {

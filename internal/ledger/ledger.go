@@ -331,3 +331,40 @@ func (l *Ledger) CheckInvariants(ctx context.Context) error {
 	}
 	return nil
 }
+
+// ListAccounts returns every account, oldest first.
+func (l *Ledger) ListAccounts(ctx context.Context) ([]Account, error) {
+	rows, err := l.pool.Query(ctx, `
+		SELECT id, name, currency, allow_overdraft, balance, created_at
+		FROM accounts ORDER BY id LIMIT 500`)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (Account, error) {
+		var a Account
+		err := row.Scan(&a.ID, &a.Name, &a.Currency, &a.AllowOverdraft, &a.Balance, &a.CreatedAt)
+		return a, err
+	})
+}
+
+// ListTransfers returns the most recent transfers, newest first.
+func (l *Ledger) ListTransfers(ctx context.Context, limit int) ([]Transfer, error) {
+	if limit <= 0 || limit > 200 {
+		limit = 50
+	}
+	rows, err := l.pool.Query(ctx, transferSelect+` ORDER BY id DESC LIMIT $1`, limit)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (Transfer, error) {
+		var t Transfer
+		err := row.Scan(&t.ID, &t.IdempotencyKey, &t.FromAccountID, &t.ToAccountID, &t.Amount, &t.Currency, &t.Description, &t.CreatedAt)
+		return t, err
+	})
+}
+
+// DeleteEverything empties the ledger. Only the public demo calls it, to start over.
+func (l *Ledger) DeleteEverything(ctx context.Context) error {
+	_, err := l.pool.Exec(ctx, `TRUNCATE entries, transfers, accounts RESTART IDENTITY`)
+	return err
+}

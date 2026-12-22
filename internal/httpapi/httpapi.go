@@ -9,17 +9,33 @@ import (
 	"strconv"
 
 	"github.com/csjony/go-ledger/internal/ledger"
+	"github.com/csjony/go-ledger/internal/web"
 )
 
 type API struct {
 	ledger *ledger.Ledger
 	log    *slog.Logger
+	opts   Options
 }
 
-func New(l *ledger.Ledger, log *slog.Logger) http.Handler {
+// Options change what the server offers beyond the API.
+type Options struct {
+	// Demo marks the public demo, so the web app can say the data is made up.
+	Demo bool
+}
+
+func New(l *ledger.Ledger, log *slog.Logger, opts ...Options) http.Handler {
 	a := &API{ledger: l, log: log}
+	if len(opts) > 0 {
+		a.opts = opts[0]
+	}
 	mux := http.NewServeMux()
+	// A small web app on top of the API, served from files embedded in the binary.
+	mux.Handle("GET /", http.FileServerFS(web.FS))
+	mux.HandleFunc("GET /config", a.config)
 	mux.HandleFunc("GET /healthz", a.health)
+	mux.HandleFunc("GET /accounts", a.listAccounts)
+	mux.HandleFunc("GET /transfers", a.listTransfers)
 	mux.HandleFunc("POST /accounts", a.createAccount)
 	mux.HandleFunc("GET /accounts/{id}", a.getAccount)
 	mux.HandleFunc("GET /accounts/{id}/entries", a.listEntries)
@@ -39,6 +55,29 @@ func (a *API) health(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+}
+
+func (a *API) config(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]bool{"demo": a.opts.Demo})
+}
+
+func (a *API) listAccounts(w http.ResponseWriter, r *http.Request) {
+	accounts, err := a.ledger.ListAccounts(r.Context())
+	if err != nil {
+		a.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"accounts": accounts})
+}
+
+func (a *API) listTransfers(w http.ResponseWriter, r *http.Request) {
+	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
+	transfers, err := a.ledger.ListTransfers(r.Context(), limit)
+	if err != nil {
+		a.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"transfers": transfers})
 }
 
 func (a *API) createAccount(w http.ResponseWriter, r *http.Request) {

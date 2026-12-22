@@ -1,0 +1,56 @@
+name: Demo site
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+env:
+  # The public demo on Render; empty until it is hosted.
+  LIVE_URL: ""
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - run: docker build -t go-ledger:demo .
+      - name: Start the demo (app in demo mode + PostgreSQL)
+        run: |
+          docker network create lg
+          docker run -d --name db --network lg -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=ledger postgres:18-alpine
+          sleep 5
+          docker run -d --restart on-failure:5 --name app --network lg -p 8000:10000 -e PORT=10000 -e LEDGER_DEMO=true \
+            -e NEON_URL="postgresql://postgres:postgres@db:5432/postgres?sslmode=disable" \
+            -e DEMO_DB=ledger go-ledger:demo
+          for i in $(seq 1 30); do curl -fs -o /dev/null localhost:8000/healthz && break; sleep 2; done
+          curl -fsS localhost:8000/config
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Screenshots
+        run: |
+          npm i --no-save playwright@1.63.0
+          npx playwright install --with-deps chromium
+          mkdir -p site/shots
+          node .github/scripts/shots.mjs http://localhost:8000/ site/shots
+      - if: failure()
+        run: docker logs app 2>&1 | tail -80
+      - name: Publish to GitHub Pages
+        if: github.ref == 'refs/heads/main'
+        run: |
+          cp demo/index.html demo/demo.css site/
+          if [ -n "$LIVE_URL" ]; then printf '{"url":"%s"}\n' "$LIVE_URL" > site/live.json; fi
+          cd site
+          touch .nojekyll
+          git init -q -b gh-pages
+          git add -A
+          git -c user.name="github-actions[bot]" -c user.email="41898283+github-actions[bot]@users.noreply.github.com" commit -qm "Demo site for ${GITHUB_SHA::7}"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" gh-pages

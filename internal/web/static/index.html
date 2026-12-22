@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ledger: double-entry transfers, exactly once</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231e3a8a'/%3E%3Cpath d='M9 12h14M9 20h14M12 9l-3 3 3 3M20 17l3 3-3 3' stroke='white' stroke-width='2' fill='none' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<div id="demo-banner" class="demo-banner" hidden>Public demo with made-up accounts. The books start over whenever the server restarts. <a href="https://github.com/csjony/go-ledger">Source on GitHub</a></div>
+<header class="top"><div class="wrap">
+  <span class="brand"><span class="mark">⇄</span> Ledger</span>
+  <button id="check" type="button">Check the books</button>
+</div></header>
+<main class="wrap">
+  <p id="books" class="books" hidden></p>
+  <div class="grid">
+    <section class="card">
+      <h2>Accounts</h2>
+      <table id="accounts"><thead><tr><th>#</th><th>Account</th><th class="num">Balance</th></tr></thead><tbody></tbody></table>
+      <form id="acc-form" class="inline">
+        <input id="acc-name" placeholder="New account name" maxlength="100" required>
+        <select id="acc-cur" aria-label="Currency"><option>EUR</option><option>USD</option><option>GBP</option></select>
+        <button>Open</button>
+      </form>
+    </section>
+    <section class="card">
+      <h2>Move money</h2>
+      <form id="tx-form" class="tx-form">
+        <label>From <select id="tx-from"></select></label>
+        <label>To <select id="tx-to"></select></label>
+        <label>Amount <input id="tx-amount" type="number" min="0.01" step="0.01" value="25.00" required></label>
+        <label>What for <input id="tx-what" maxlength="200" value="Dinner"></label>
+        <div class="span2 row"><button class="primary">Send</button><button type="button" id="retry" disabled>Send the same request again</button></div>
+      </form>
+      <div id="result" class="result" hidden></div>
+      <h2 style="margin-top:20px">Stress test</h2>
+      <p class="muted small">Fires 40 transfers at the same moment, half each way between Ana and Ben, then checks that every cent is accounted for.</p>
+      <button id="race" type="button">Run 40 transfers at once</button>
+      <div id="race-result" class="result" hidden></div>
+    </section>
+  </div>
+  <section class="card">
+    <h2 id="entries-title">Entries</h2>
+    <table id="entries"><thead><tr><th>Entry</th><th>Transfer</th><th>When</th><th>Other side</th><th class="num">Amount</th></tr></thead><tbody></tbody></table>
+  </section>
+</main>
+<script src="/app.js"></script>
+</body>
+</html>

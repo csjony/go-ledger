@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ledger: double-entry transfers in Go and PostgreSQL</title>
+<meta name="description" content="A double-entry money ledger API in Go and PostgreSQL: exactly-once transfers with idempotency keys, row locks in a fixed order, and balances that always add up.">
+<link rel="stylesheet" href="demo.css">
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <a class="brand" href="./">Ledger <small>go-ledger</small></a>
+  <nav><a href="https://github.com/csjony/go-ledger">Source on GitHub</a></nav>
+</div></header>
+<main class="wrap">
+  <section class="hero">
+    <h1>Money moves exactly once. The books always balance.</h1>
+    <p>A double-entry ledger API in Go. Every transfer writes a debit and a matching credit in one transaction. Idempotency keys make retries safe, accounts are locked in a fixed order so opposite transfers never deadlock, and a database constraint stops balances going below zero. A small web app on top lets you try all of it, including 40 transfers at the same moment.</p>
+    <p id="live" style="margin-top:18px" hidden><a id="live-link" href="#"><button class="primary" type="button">Open the live app</button></a>
+      <span class="muted" style="font-size:13px;margin-left:8px">It runs on a free server that sleeps when idle, so the first visit can take about a minute. No sign-in needed.</span></p>
+    <div class="chips"><span class="chip">Go 1.27</span><span class="chip">net/http</span><span class="chip">pgx</span><span class="chip">PostgreSQL</span><span class="chip">Double-entry accounting</span><span class="chip">Idempotency keys</span><span class="chip">Race-tested</span><span class="chip">Distroless Docker</span></div>
+  </section>
+  <section>
+    <div class="shots">
+      <figure><img src="shots/retry.png" alt="Sending the same request again"><figcaption>Send the same request twice: the second answer is the original transfer, and nothing moves again</figcaption></figure>
+      <figure><img src="shots/stress.png" alt="40 transfers at once"><figcaption>40 transfers at the same moment, in both directions: all go through and the books still balance</figcaption></figure>
+      <figure><img src="shots/refused.png" alt="A transfer larger than the balance is refused"><figcaption>More than the account holds is refused, and nothing changes</figcaption></figure>
+    </div>
+  </section>
+</main>
+<footer class="wrap">Ledger (go-ledger) is a portfolio project by Md. Jamshedul Hoque, built with AI-assisted engineering.</footer>
+<script>
+  // Set by the Demo site workflow once the app is hosted.
+  fetch('live.json').then((r) => r.ok ? r.json() : null).then((c) => {
+    if (c && c.url) { document.getElementById('live-link').href = c.url; document.getElementById('live').hidden = false; }
+  }).catch(() => {});
+</script>
+</body>
+</html>

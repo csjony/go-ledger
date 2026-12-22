@@ -4,6 +4,16 @@ A double-entry money ledger API in **Go** and **PostgreSQL**. It moves money bet
 
 > Portfolio project, built with AI-assisted engineering. I designed it, reviewed every file and can walk through any part of it.
 
+## Demo
+
+**[See it working](https://csjony.github.io/go-ledger/)**: screenshots taken by CI from the running server.
+
+![40 transfers at once, and the books still balance](https://csjony.github.io/go-ledger/shots/stress.png)
+
+The server also serves a small web app at `/` (plain JavaScript, embedded in the binary with `go:embed`): accounts and balances, a transfer form with a "send the same request again" button to show idempotency, a stress test that fires 40 transfers at once, and a "check the books" button that runs the invariant check.
+
+With `LEDGER_DEMO=true` the server empties the ledger and loads made-up accounts and transfers at every start. For hosting, it also accepts a Neon connection string (`NEON_URL`) plus a database name (`DEMO_DB`) in place of `DATABASE_URL`.
+
 ## What it shows
 
 - **Double-entry bookkeeping.** Every transfer writes a debit and a credit that sum to zero. A built-in check confirms the books balance.
@@ -47,10 +57,12 @@ curl "localhost:8080/healthz?deep=1"        # checks the books balance
 
 | Method | Path | What it does |
 | --- | --- | --- |
+| GET | `/accounts` | All accounts with balances |
 | POST | `/accounts` | Create an account (`name`, `currency`, optional `allow_overdraft`) |
 | GET | `/accounts/{id}` | Account with its current balance |
 | GET | `/accounts/{id}/entries?before=&limit=` | Entries, newest first, with keyset pagination |
 | POST | `/transfers` | Move money. Needs an `Idempotency-Key` header |
+| GET | `/transfers?limit=` | Recent transfers, newest first |
 | GET | `/transfers/{id}` | One transfer |
 | GET | `/healthz` | Liveness. Add `?deep=1` to also check the books balance |
 
@@ -67,6 +79,8 @@ curl "localhost:8080/healthz?deep=1"        # checks the books balance
 ```
 cmd/server/          main: config, database pool, HTTP server, graceful shutdown
 internal/ledger/     the domain: accounts, transfers, entries, invariants
+internal/demo/       made-up books for the public demo
+internal/web/        the browser app, embedded in the binary
 internal/httpapi/    JSON handlers, error-to-status mapping, request logging
 internal/testdb/     gives each test a fresh schema on a real PostgreSQL
 migrations/          the SQL schema, embedded into the binary
