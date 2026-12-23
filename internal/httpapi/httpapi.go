@@ -564,7 +564,9 @@ func (a *API) instrument(next http.Handler) http.Handler {
 		if route == "" || route == "GET /" {
 			route = r.Method + " static"
 		}
-		if route != "GET /metrics" {
+		// The sandbox receiver's answers are the demo's, not this service's, so they
+		// don't count toward its latency or error rate.
+		if route != "GET /metrics" && !strings.HasPrefix(route, "POST /sandbox/") {
 			a.metrics.ObserveRequest(route, rec.status, took)
 		}
 		a.log.Info("request", "method", r.Method, "path", r.URL.Path, "route", route, "status", rec.status,

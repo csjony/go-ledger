@@ -283,8 +283,8 @@ func Seed(ctx context.Context, l *ledger.Ledger, opts Options) error {
 	}
 	sort.SliceStable(ops, func(i, j int) bool { return ops[i].at.Before(ops[j].at) })
 
-	// Webhook endpoints exist from the start of today, so today's events have deliveries.
-	today := now.Truncate(24 * time.Hour)
+	// Webhook endpoints were added a day ago, so the last day's events have deliveries.
+	today := now.Add(-24 * time.Hour)
 	endpointsMade := false
 	for _, o := range ops {
 		if !endpointsMade && !o.at.Before(today) {
@@ -301,6 +301,10 @@ func Seed(ctx context.Context, l *ledger.Ledger, opts Options) error {
 		if err := makeEndpoints(ctx, l, opts.SandboxBase); err != nil {
 			return err
 		}
+	}
+
+	if err := backfillDeliveries(ctx, l, now); err != nil {
+		return err
 	}
 
 	// Compliance froze one wallet; her next payment is declined.
@@ -368,5 +372,43 @@ func Traffic(ctx context.Context, l *ledger.Ledger, rng *rand.Rand) error {
 	if errors.Is(err, ledger.ErrInsufficientFunds) || errors.Is(err, ledger.ErrAccountFrozen) {
 		return nil
 	}
+	return err
+}
+
+// backfillDeliveries writes what the webhook worker would have done with deliveries
+// older than 45 minutes, so the demo opens with a history: the healthy endpoint took
+// everything at once, the flaky one needed a second try for every other event, and the
+// one that's down ran out of retries.
+func backfillDeliveries(ctx context.Context, l *ledger.Ledger, now time.Time) error {
+	_, err := l.Pool().Exec(ctx, `
+		WITH old AS (
+		    SELECT d.id, d.created_at, d.event_id, e.url FROM webhook_deliveries d
+		    JOIN webhook_endpoints e ON e.id = d.endpoint_id
+		    WHERE d.created_at < $1::timestamptz - interval '45 minutes'
+		), plan AS (
+		    SELECT id, created_at, CASE
+		        WHEN url LIKE '%/down' THEN 6
+		        WHEN url LIKE '%/flaky' AND event_id % 2 = 1 THEN 2
+		        ELSE 1 END AS tries,
+		      url LIKE '%/down' AS dead
+		    FROM old
+		), attempts AS (
+		    INSERT INTO webhook_attempts (delivery_id, attempted_at, status_code, error, duration_ms)
+		    SELECT p.id,
+		           p.created_at + (ARRAY[0, 10, 40, 160, 760, 2560])[n] * interval '1 second',
+		           CASE WHEN p.dead OR n < p.tries THEN (CASE WHEN p.dead THEN 503 ELSE 500 END) ELSE 200 END,
+		           CASE WHEN p.dead OR n < p.tries THEN 'HTTP ' || (CASE WHEN p.dead THEN 503 ELSE 500 END) ELSE '' END,
+		           3 + (p.id * 7 + n * 13) % 40
+		    FROM plan p, generate_series(1, p.tries) AS n
+		    RETURNING delivery_id
+		)
+		UPDATE webhook_deliveries d SET
+		    attempts = p.tries,
+		    status = CASE WHEN p.dead THEN 'failed' ELSE 'succeeded' END,
+		    last_status_code = CASE WHEN p.dead THEN 503 ELSE 200 END,
+		    last_error = CASE WHEN p.dead THEN 'HTTP 503' ELSE '' END,
+		    delivered_at = CASE WHEN p.dead THEN NULL
+		        ELSE p.created_at + (ARRAY[0, 10])[p.tries] * interval '1 second' END
+		FROM plan p WHERE d.id = p.id`, now)
 	return err
 }
