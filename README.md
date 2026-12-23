@@ -6,6 +6,8 @@ A double-entry money ledger API in **Go** and **PostgreSQL**. It moves money bet
 
 ## Demo
 
+**[Open the live app](https://ledger-demo-hk31.onrender.com/)**: runs on a free server that sleeps when idle, so the first visit can take about a minute. The data is made up and resets when it restarts.
+
 **[See it working](https://csjony.github.io/go-ledger/)**: screenshots taken by CI from the running server.
 
 ![40 transfers at once, and the books still balance](https://csjony.github.io/go-ledger/shots/stress.png)

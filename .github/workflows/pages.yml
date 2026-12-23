@@ -14,7 +14,7 @@ concurrency:
 
 env:
   # The public demo on Render; empty until it is hosted.
-  LIVE_URL: ""
+  LIVE_URL: "https://ledger-demo-hk31.onrender.com/"
 
 jobs:
   build:
