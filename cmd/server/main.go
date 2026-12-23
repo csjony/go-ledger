@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"math/rand/v2"
 	"net/http"
 	"net/url"
 	"os"
@@ -17,6 +18,7 @@ import (
 	"github.com/csjony/go-ledger/internal/demo"
 	"github.com/csjony/go-ledger/internal/httpapi"
 	"github.com/csjony/go-ledger/internal/ledger"
+	"github.com/csjony/go-ledger/internal/metrics"
 )
 
 func main() {
@@ -45,18 +47,43 @@ func run(log *slog.Logger) error {
 	if err := l.Migrate(ctx); err != nil {
 		return err
 	}
+	port := envOr("PORT", "8080")
+	sandbox := "http://127.0.0.1:" + port
 	isDemo := os.Getenv("LEDGER_DEMO") == "true"
 	if isDemo {
-		if err := demo.Seed(ctx, l); err != nil {
+		if err := demo.Seed(ctx, l, demo.Options{SandboxBase: sandbox}); err != nil {
 			return err
 		}
 		log.Info("demo books loaded")
+		go every(ctx, 25*time.Second, 5*time.Second, func() {
+			if err := demo.Traffic(ctx, l, rand.New(rand.NewPCG(uint64(time.Now().UnixNano()), 1))); err != nil {
+				log.Warn("demo traffic", "err", err)
+			}
+		})
 	}
 
-	addr := ":" + envOr("PORT", "8080")
+	reg := metrics.New()
+	// The webhook worker. In the demo it may call the server itself (the sandbox
+	// receiver); otherwise internal addresses are refused.
+	client := ledger.NewClient(isDemo || os.Getenv("WEBHOOKS_ALLOW_PRIVATE") == "true")
+	go every(ctx, time.Second, 2*time.Second, func() {
+		results, err := l.DeliverDue(ctx, client, 20)
+		if err != nil && ctx.Err() == nil {
+			log.Error("webhook worker", "err", err)
+		}
+		for _, r := range results {
+			outcome := "failed_attempt"
+			if r.Succeeded {
+				outcome = "succeeded"
+			}
+			reg.Inc("ledger_webhook_deliveries_total", "outcome", outcome)
+		}
+	})
+
+	addr := ":" + port
 	srv := &http.Server{
 		Addr:              addr,
-		Handler:           httpapi.New(l, log, httpapi.Options{Demo: isDemo}),
+		Handler:           httpapi.New(l, log, httpapi.Options{Demo: isDemo, SandboxBase: sandbox, Metrics: reg}),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
 		WriteTimeout:      10 * time.Second,
@@ -100,6 +127,26 @@ func databaseURL() (string, error) {
 	q.Del("channel_binding")
 	u.RawQuery = q.Encode()
 	return u.String(), nil
+}
+
+// every waits for the server to start listening, then runs f at each interval until
+// ctx is done.
+func every(ctx context.Context, interval, delay time.Duration, f func()) {
+	select {
+	case <-ctx.Done():
+		return
+	case <-time.After(delay):
+	}
+	t := time.NewTicker(interval)
+	defer t.Stop()
+	for {
+		f()
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+	}
 }
 
 func envOr(key, fallback string) string {

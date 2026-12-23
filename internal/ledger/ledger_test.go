@@ -78,22 +78,86 @@ func TestTransferMovesMoneyAndBooksBalance(t *testing.T) {
 	}
 }
 
-func TestInsufficientFundsWritesNothing(t *testing.T) {
+func TestInsufficientFundsIsDeclinedAndMovesNothing(t *testing.T) {
 	l := testdb.New(t)
 	_, alice := funded(t, l, 1_000)
 	bob := account(t, l, "bob", "EUR", false)
+	req := ledger.NewTransfer{IdempotencyKey: "too-much", FromAccountID: alice.ID, ToAccountID: bob.ID, Amount: 1_001, Currency: "EUR"}
 
-	_, _, err := l.CreateTransfer(ctx, ledger.NewTransfer{
-		IdempotencyKey: "too-much", FromAccountID: alice.ID, ToAccountID: bob.ID, Amount: 1_001, Currency: "EUR",
-	})
+	tr, _, err := l.CreateTransfer(ctx, req)
 	if !errors.Is(err, ledger.ErrInsufficientFunds) {
 		t.Fatalf("err = %v, want ErrInsufficientFunds", err)
+	}
+	if tr.Status != "declined" || tr.DeclineReason != ledger.ReasonInsufficientFunds {
+		t.Errorf("declined transfer = %+v", tr)
 	}
 	if got := balance(t, l, alice.ID); got != 1_000 {
 		t.Errorf("alice = %d, want 1000", got)
 	}
-	if _, err := l.GetTransfer(ctx, 2); !errors.Is(err, ledger.ErrNotFound) {
-		t.Errorf("a failed transfer must not be stored, got %v", err)
+	detail, err := l.GetTransferDetail(ctx, tr.ID)
+	if err != nil || len(detail.Entries) != 0 || len(detail.Events) != 1 || detail.Events[0].Type != "transfer.declined" {
+		t.Errorf("a declined transfer has no entries and one event: %+v %v", detail, err)
+	}
+	// Retrying gives the same decline back, even after the money arrives.
+	again, replayed, err := l.CreateTransfer(ctx, req)
+	if !errors.Is(err, ledger.ErrInsufficientFunds) || !replayed || again.ID != tr.ID {
+		t.Errorf("retry of a decline: id=%d replayed=%v err=%v", again.ID, replayed, err)
+	}
+	if err := l.CheckInvariants(ctx); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestFrozenAccountsDecline(t *testing.T) {
+	l := testdb.New(t)
+	_, alice := funded(t, l, 1_000)
+	bob := account(t, l, "bob", "EUR", false)
+	if _, err := l.SetFrozen(ctx, bob.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	tr, _, err := l.CreateTransfer(ctx, ledger.NewTransfer{IdempotencyKey: "to-frozen", FromAccountID: alice.ID,
+		ToAccountID: bob.ID, Amount: 10, Currency: "EUR"})
+	if !errors.Is(err, ledger.ErrAccountFrozen) || tr.DeclineReason != ledger.ReasonAccountFrozen {
+		t.Fatalf("err = %v, transfer = %+v", err, tr)
+	}
+	events, _ := l.ListEvents(ctx, ledger.EventFilter{Type: "account.frozen"})
+	if len(events) != 1 || events[0].SubjectID != bob.ID {
+		t.Errorf("freezing writes an account.frozen event, got %+v", events)
+	}
+}
+
+func TestReverseOnceAndOnlyPosted(t *testing.T) {
+	l := testdb.New(t)
+	_, alice := funded(t, l, 1_000)
+	bob := account(t, l, "bob", "EUR", false)
+	tr, _, err := l.CreateTransfer(ctx, ledger.NewTransfer{IdempotencyKey: "buy", FromAccountID: alice.ID,
+		ToAccountID: bob.ID, Amount: 400, Currency: "EUR"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rev, _, err := l.Reverse(ctx, tr.ID, "")
+	if err != nil || rev.ReversesID == nil || *rev.ReversesID != tr.ID {
+		t.Fatalf("reverse: %+v %v", rev, err)
+	}
+	if balance(t, l, alice.ID) != 1_000 || balance(t, l, bob.ID) != 0 {
+		t.Error("a reversal moves the money back")
+	}
+	// The same call again is a replay; a new key is refused.
+	if again, replayed, err := l.Reverse(ctx, tr.ID, ""); err != nil || !replayed || again.ID != rev.ID {
+		t.Errorf("retry: %v replayed=%v", err, replayed)
+	}
+	if _, _, err := l.Reverse(ctx, tr.ID, "other-key"); !errors.Is(err, ledger.ErrAlreadyReversed) {
+		t.Errorf("second reversal: err = %v, want ErrAlreadyReversed", err)
+	}
+	if _, _, err := l.Reverse(ctx, rev.ID, ""); !errors.Is(err, ledger.ErrNotReversible) {
+		t.Errorf("reversing a reversal: err = %v, want ErrNotReversible", err)
+	}
+	got, _ := l.GetTransfer(ctx, tr.ID)
+	if got.ReversedByID == nil || *got.ReversedByID != rev.ID {
+		t.Errorf("original should point at its reversal: %+v", got)
+	}
+	if err := l.CheckInvariants(ctx); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -180,6 +244,7 @@ func TestConcurrentTransfersKeepBooksBalanced(t *testing.T) {
 				IdempotencyKey: fmt.Sprintf("c-%d", i), FromAccountID: from.ID, ToAccountID: to.ID, Amount: 37, Currency: "EUR",
 			})
 			if err != nil && !errors.Is(err, ledger.ErrInsufficientFunds) {
+				// Declines are expected when one side runs out.
 				t.Errorf("transfer %d: %v", i, err)
 			}
 		}(i)
