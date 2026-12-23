@@ -1,14 +1,49 @@
-# go-ledger
+<div align="center">
 
-**A payments ledger in Go and PostgreSQL, with an operator console.** It moves money between customer accounts exactly once, records declines, refunds once, tells other systems about every change through signed webhooks with retries, reconciles against the bank's statement, and exports Prometheus metrics.
+# Ledger
+
+**A payments ledger in Go and PostgreSQL: exactly-once transfers, refunds, signed webhooks, bank reconciliation and an operator console.**
+
+<p><a href="https://ledger-demo-hk31.onrender.com/"><img alt="Live console" src="https://img.shields.io/badge/Live%20console-open-0f766e?style=for-the-badge"></a>
+<a href="https://csjony.github.io/go-ledger/"><img alt="Demo site" src="https://img.shields.io/badge/Demo%20site-see%20it%20run-1e293b?style=for-the-badge"></a></p>
+
+<p><a href="https://github.com/csjony/go-ledger/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/csjony/go-ledger/actions/workflows/ci.yml/badge.svg"></a>
+<a href="https://github.com/csjony/go-ledger/actions/workflows/pages.yml"><img alt="Demo site build" src="https://github.com/csjony/go-ledger/actions/workflows/pages.yml/badge.svg"></a><br>
+<img alt="Go" src="https://img.shields.io/badge/Go-00ADD8?style=flat-square&logo=go&logoColor=white">
+<img alt="PostgreSQL" src="https://img.shields.io/badge/PostgreSQL-4169E1?style=flat-square&logo=postgresql&logoColor=white">
+<img alt="pgx" src="https://img.shields.io/badge/pgx-336791?style=flat-square">
+<img alt="Prometheus" src="https://img.shields.io/badge/Prometheus-E6522C?style=flat-square&logo=prometheus&logoColor=white">
+<img alt="Docker" src="https://img.shields.io/badge/Docker-2496ED?style=flat-square&logo=docker&logoColor=white">
+<img alt="license MIT" src="https://img.shields.io/badge/license%20MIT-64748b?style=flat-square"></p>
+
+</div>
 
 > Portfolio project, built with AI-assisted engineering. I designed it, reviewed every file and can walk through any part of it.
 
-**[Open the live console](https://ledger-demo-hk31.onrender.com/)**: two weeks of made-up payments between 12 customers, with a little live traffic while you watch. It runs on a free server that sleeps when idle, so the first visit can take about a minute, and it resets when it restarts.
+![Ledger console walkthrough: home, transfers, idempotency, webhooks, reconciliation](docs/walkthrough.gif)
 
-**[See it working](https://csjony.github.io/go-ledger/)**: screenshots taken by CI from the running server on every push.
+Two weeks of made-up payments between 12 customers run in the live console, with a little live traffic while you watch.
 
-![The console's home page: volume, approval rate, webhook delivery, latency and the books check](https://csjony.github.io/go-ledger/shots/home.png)
+The live app runs on a free server that sleeps when idle, so the first visit can take about a minute; the data is made up and resets when it restarts. The demo site opens instantly: screenshots CI takes of the running app on every push.
+
+## For reviewers
+
+**What it shows, in 30 seconds**
+
+- Correctness under concurrency: row locks taken in a fixed order, so parallel transfers neither deadlock nor lose updates; a test fires 100 transfers at once and checks the books still balance.
+- Idempotency keys on every write, including declines, and a partial unique index that allows one refund per transfer.
+- Outbound webhooks signed with HMAC, retried with backoff, with every attempt kept.
+- Plain SQL migrations, Prometheus metrics, and tests against a real PostgreSQL database.
+
+**Code worth reading**
+
+| File | Why |
+| --- | --- |
+| [`internal/ledger/ledger.go`](internal/ledger/ledger.go#L298) | `CreateTransfer`: locking order, balance checks, double entry and idempotent replay |
+| [`internal/ledger/ledger_test.go`](internal/ledger/ledger_test.go#L221) | Concurrency tests: parallel transfers and parallel retries of one key |
+| [`internal/ledger/webhooks.go`](internal/ledger/webhooks.go) | Webhook signing, retry schedule and delivery history |
+| [`internal/ledger/recon.go`](internal/ledger/recon.go) | Matching the bank's statement against posted transfers |
+| [`migrations/001_init.sql`](migrations/001_init.sql) | Schema with the constraints that keep the books honest |
 
 ## What it does
 
