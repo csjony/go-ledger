@@ -95,6 +95,10 @@ func databaseURL() (string, error) {
 		return "", errors.New("NEON_URL is not a valid URL")
 	}
 	u.Path = "/" + envOr("DEMO_DB", "ledger")
+	// Neon adds channel_binding=require; pgx would send it to the server as a setting.
+	q := u.Query()
+	q.Del("channel_binding")
+	u.RawQuery = q.Encode()
 	return u.String(), nil
 }
 
