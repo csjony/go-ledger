@@ -19,7 +19,11 @@ await shot('home', true);
 
 await go('#/transfers', '#list tbody tr');
 await shot('transfers');
-await page.locator('#list tbody tr', { hasText: 'refunded' }).first().click();
+// Open a transfer that was later refunded.
+await page.evaluate(async () => {
+  const { transfers } = await fetch('/transfers?q=Reversal&limit=1').then((r) => r.json());
+  openTransfer(transfers[0].reverses_id); // eslint-disable-line no-undef
+});
 await page.locator('#drawer-body h2').waitFor();
 await shot('transfer');
 await page.locator('#drawer-close').click();
