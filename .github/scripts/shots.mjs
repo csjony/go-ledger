@@ -1,37 +1,61 @@
-// Drives the web app and saves the screenshots.
+// Drives the operator console and saves the screenshots for the demo page.
 // Usage: node shots.mjs <app-url> <out-dir>
 import { chromium } from 'playwright';
 
 const [base, out] = process.argv.slice(2);
 const browser = await chromium.launch();
-const page = await browser.newPage({ viewport: { width: 1280, height: 920 }, deviceScaleFactor: 2 });
+const page = await browser.newPage({ viewport: { width: 1440, height: 940 }, deviceScaleFactor: 2 });
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
+page.on('response', (r) => { if (r.status() >= 500) errors.push(`${r.status()} ${r.url()}`); });
+const shot = async (name, full = false) => { await page.waitForTimeout(500); await page.screenshot({ path: `${out}/${name}.png`, fullPage: full }); };
+const go = async (hash, ready) => { await page.goto(`${base}${hash}`); await page.locator(ready).first().waitFor(); };
 
-await page.goto(base);
-await page.locator('#accounts tbody tr').nth(6).waitFor();
-await page.locator('#entries tbody tr').first().waitFor();
+// Give the webhook worker a few seconds to deliver and retry today's events.
+await page.waitForTimeout(12000);
 
-// Send a transfer, then send the very same request again: it is not applied twice.
+await go('#/home', '.chart rect');
+await shot('home', true);
+
+await go('#/transfers', '#list tbody tr');
+await shot('transfers');
+await page.locator('#list tbody tr', { hasText: 'refunded' }).first().click();
+await page.locator('#drawer-body h2').waitFor();
+await shot('transfer');
+await page.locator('#drawer-close').click();
+
+// Send a transfer, then the same request again: it is not applied twice.
+await page.getByRole('button', { name: 'New transfer' }).click();
 await page.getByRole('button', { name: 'Send', exact: true }).click();
-await page.locator('#result.ok').waitFor();
-await page.getByRole('button', { name: 'Send the same request again' }).click();
+await page.locator('#modal-result .result.ok').waitFor();
+await page.getByRole('button', { name: 'Send again with the same key' }).click();
 await page.getByText('Idempotent-Replayed').waitFor();
-await page.screenshot({ path: `${out}/retry.png` });
+await shot('idempotency');
+await page.getByRole('button', { name: 'Close' }).click();
 
-// More than Ben has: refused, and nothing moves.
-await page.locator('#tx-from').selectOption({ label: "Ben's wallet (EUR)" });
-await page.locator('#tx-to').selectOption({ label: 'Café Lumen (EUR)' });
-await page.getByLabel('Amount').fill('99999');
-await page.getByRole('button', { name: 'Send', exact: true }).click();
-await page.locator('#result.bad').waitFor();
-await page.screenshot({ path: `${out}/refused.png` });
+await go('#/customers/10', '[data-freeze]');
+await shot('customer');
 
-await page.getByRole('button', { name: 'Run 40 transfers at once' }).click();
-await page.locator('#race-result.ok').waitFor();
-await page.getByRole('button', { name: 'Check the books' }).click();
-await page.locator('#books.ok').waitFor();
-await page.screenshot({ path: `${out}/stress.png`, fullPage: true });
+await go('#/webhooks', '[data-d]');
+await shot('webhooks', true);
+await page.locator('[data-d]', { hasText: 'HTTP 503' }).first().click();
+await page.locator('#drawer-body pre').waitFor();
+await shot('delivery');
+await page.locator('#drawer-close').click();
+
+await go('#/reconcile', '#r-sample');
+await page.locator('#r-sample').click();
+await page.waitForFunction(() => document.getElementById('r-csv').value.length > 40);
+await page.locator('#r-go').click();
+await page.locator('#r-out table').waitFor();
+await shot('reconcile', true);
+
+await go('#/developers', '#race');
+await page.locator('#race').click();
+await page.locator('#race-out .result').waitFor();
+await page.locator('#books').click();
+await page.locator('#books-out .result.ok').waitFor();
+await shot('developers');
 
 await browser.close();
 if (errors.length) {

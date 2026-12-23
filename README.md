@@ -1,126 +1,141 @@
 # go-ledger
 
-A double-entry money ledger API in **Go** and **PostgreSQL**. It moves money between accounts exactly once, even when clients retry, run requests at the same time, or send transfers in opposite directions.
+**A payments ledger in Go and PostgreSQL, with an operator console.** It moves money between customer accounts exactly once, records declines, refunds once, tells other systems about every change through signed webhooks with retries, reconciles against the bank's statement, and exports Prometheus metrics.
 
 > Portfolio project, built with AI-assisted engineering. I designed it, reviewed every file and can walk through any part of it.
 
-## Demo
+**[Open the live console](https://ledger-demo-hk31.onrender.com/)**: two weeks of made-up payments between 12 customers, with a little live traffic while you watch. It runs on a free server that sleeps when idle, so the first visit can take about a minute, and it resets when it restarts.
 
-**[Open the live app](https://ledger-demo-hk31.onrender.com/)**: runs on a free server that sleeps when idle, so the first visit can take about a minute. The data is made up and resets when it restarts.
+**[See it working](https://csjony.github.io/go-ledger/)**: screenshots taken by CI from the running server on every push.
 
-**[See it working](https://csjony.github.io/go-ledger/)**: screenshots taken by CI from the running server.
+![The console's home page: volume, approval rate, webhook delivery, latency and the books check](https://csjony.github.io/go-ledger/shots/home.png)
 
-![40 transfers at once, and the books still balance](https://csjony.github.io/go-ledger/shots/stress.png)
+## What it does
 
-The server also serves a small web app at `/` (plain JavaScript, embedded in the binary with `go:embed`): accounts and balances, a transfer form with a "send the same request again" button to show idempotency, a stress test that fires 40 transfers at once, and a "check the books" button that runs the invariant check.
+| | |
+| --- | --- |
+| **Double-entry bookkeeping** | Every posted transfer writes a debit and a credit that sum to zero. Cached balances are updated in the same transaction. A check confirms the books balance, on demand and on every console refresh. |
+| **Exactly once** | Each transfer needs an `Idempotency-Key`. A retry gets the original answer back, a decline included; reusing a key for a different request is refused. Safe under concurrency: row locks in a fixed order, so no deadlocks and no lost updates. |
+| **Declines are recorded** | Not enough money or a frozen account declines the transfer with HTTP 402. It's stored without entries, so the approval rate and decline reasons can be reported. |
+| **Refunds, once** | `POST /transfers/{id}/reverse` moves the money back. A partial unique index means a transfer can be refunded once, even with two operators clicking at the same moment. |
+| **Customers and accounts** | Businesses and people own accounts in EUR or USD. Compliance can freeze an account; transfers in and out are then declined. |
+| **Webhooks with retries** | Events are written in the same transaction as the change (the outbox pattern). A worker claims due deliveries with `FOR UPDATE SKIP LOCKED`, signs them with HMAC-SHA256 and a timestamp, and retries after 10 s, 30 s, 2, 10 and 30 minutes before giving up. Every attempt is logged and can be replayed. |
+| **SSRF protection** | The delivery client refuses loopback, private and link-local addresses after DNS resolution, and doesn't follow redirects. The public demo only allows its own sandbox receiver. |
+| **Reconciliation** | Upload the bank's CSV for an account: each line is matched to a transfer by reference and amount, and the report lists matches, amount differences, lines only the bank has (fees) and transfers the bank hasn't seen yet. |
+| **Metrics** | `/metrics` in the Prometheus format: requests by route and status, a latency histogram, transfer outcomes and webhook attempts. The console shows p50, p95 and p99 from the same histogram. |
 
-With `LEDGER_DEMO=true` the server empties the ledger and loads made-up accounts and transfers at every start. For hosting, it also accepts a Neon connection string (`NEON_URL`) plus a database name (`DEMO_DB`) in place of `DATABASE_URL`.
+## The console
 
-## What it shows
+| Page | What you can do |
+| --- | --- |
+| Home | Volume, approval rate, webhook delivery rate and API latency; 14 days of volume; a live feed; the books check |
+| Transfers | Search and filter, keyset pages, a drawer with entries and events, refund |
+| Customers | Profiles, accounts, balances, freeze and unfreeze |
+| Accounts | Every account and its entries with the running balance |
+| Webhooks | Endpoints with their success rates and secrets, deliveries with next retry, each attempt and the payload, send again |
+| Reconciliation | Load a sample bank statement and reconcile it |
+| Events | The outbox, filterable, with each payload |
+| Developers | 40 concurrent transfers, the books check, the API list and live Prometheus metrics |
 
-- **Double-entry bookkeeping.** Every transfer writes a debit and a credit that sum to zero. A built-in check confirms the books balance.
-- **Idempotent transfers.** Each transfer needs an `Idempotency-Key`. Retrying with the same key returns the original transfer instead of moving money twice. Reusing a key for a different transfer is refused.
-- **Safe under concurrency.** Row locks in a fixed order prevent deadlocks and lost updates. Tests fire 100 transfers at once in both directions, and 20 identical retries at once, with Go's race detector on.
-- **No overdrafts by default.** Checked in code and enforced again by a database constraint.
-- **Money as integers** (minor units, like cents), never floats.
-- Standard library only for HTTP (Go 1.22+ routing), `pgx` for PostgreSQL, structured JSON logs (`log/slog`), graceful shutdown, a small non-root Docker image, and CI.
+## Architecture
+
+```mermaid
+flowchart LR
+  C[Console / API client] -->|JSON, Idempotency-Key| H[httpapi<br/>stdlib router, metrics middleware]
+  H --> L[ledger package]
+  L -->|one transaction: transfer, entries, balances, event, deliveries| P[(PostgreSQL)]
+  W[Webhook worker] -->|FOR UPDATE SKIP LOCKED| P
+  W -->|signed POST, retries| E[Customer endpoints]
+  H --> M[/metrics/]
+```
+
+```
+cmd/server/          main: config, pool, HTTP server, webhook worker, graceful shutdown
+internal/ledger/     accounts, customers, transfers, refunds, events, webhooks, reconciliation, stats
+internal/httpapi/    JSON handlers, error-to-status mapping, metrics and logs, the sandbox receiver
+internal/metrics/    counters and a histogram in the Prometheus text format, with no dependencies
+internal/demo/       two weeks of made-up payments, and the live traffic for the public demo
+internal/web/        the console, embedded in the binary with go:embed
+migrations/          the SQL schema, embedded and applied on start
+```
+
+A transfer runs in one database transaction:
+
+1. **Check the idempotency key.** If it was used, return the stored result (same request) or refuse (different request).
+2. **Lock both accounts** with `SELECT … FOR UPDATE`, always in id order, so opposite transfers can't deadlock.
+3. **Decide:** currencies must match; a frozen account or missing money means declined.
+4. **Insert the transfer** with `ON CONFLICT (idempotency_key) DO NOTHING`, so a racing duplicate returns the winner's result.
+5. **If posted, write both entries and update both balances** in one batch.
+6. **Write the event and a delivery row for each subscribed endpoint**, then commit. Nothing is sent from inside the transaction; the worker picks it up.
+
+### Why these choices
+
+- **Money is integer minor units**, never floats.
+- **Database constraints as a backstop:** positive amounts, no negative balance unless allowed, unique keys, one refund per transfer, valid statuses.
+- **The outbox, not a message broker:** a webhook can't announce a transfer that rolled back, and can't be lost for one that committed. Delivery is at least once, so receivers de-duplicate on the event id.
+- **Keyset pagination** (`WHERE id < $before`) stays fast at any depth.
+- **Standard library HTTP** (Go 1.22+ routing patterns, which also label the metrics), `pgx` for PostgreSQL, `log/slog` JSON logs.
 
 ## Quick start
 
 ```bash
-docker compose up --build
+docker compose up --build                  # API and console on http://localhost:8080
+LEDGER_DEMO=true docker compose up --build # the same, with the demo's customers and history
 ```
 
-Or with Go 1.27 and a local PostgreSQL:
+Or with Go 1.27 and PostgreSQL: `DATABASE_URL=postgres://postgres@localhost:5432/ledger go run ./cmd/server`. Set `WEBHOOKS_ALLOW_PRIVATE=true` to let webhooks reach addresses on your own network while developing.
 
 ```bash
-DATABASE_URL=postgres://postgres@localhost:5432/ledger go run ./cmd/server
-```
-
-The server applies the schema on startup and listens on `:8080`.
-
-## Try it
-
-```bash
-# A "bank" account may go negative: it's where money enters the system.
 curl -X POST localhost:8080/accounts -d '{"name":"bank","currency":"EUR","allow_overdraft":true}'
 curl -X POST localhost:8080/accounts -d '{"name":"alice","currency":"EUR"}'
-
-# Move 25.00 EUR (2500 cents). Run it twice: the second call returns the same transfer.
 curl -i -X POST localhost:8080/transfers -H 'Idempotency-Key: topup-1' \
   -d '{"from_account_id":1,"to_account_id":2,"amount":2500,"currency":"EUR","description":"Top-up"}'
-
-curl localhost:8080/accounts/2              # balance: 2500
-curl localhost:8080/accounts/2/entries      # the credit entry
-curl "localhost:8080/healthz?deep=1"        # checks the books balance
+curl -X POST localhost:8080/transfers/1/reverse          # refund it
+curl "localhost:8080/healthz?deep=1"                     # check the books
 ```
 
 ## Endpoints
 
 | Method | Path | What it does |
 | --- | --- | --- |
-| GET | `/accounts` | All accounts with balances |
-| POST | `/accounts` | Create an account (`name`, `currency`, optional `allow_overdraft`) |
-| GET | `/accounts/{id}` | Account with its current balance |
-| GET | `/accounts/{id}/entries?before=&limit=` | Entries, newest first, with keyset pagination |
-| POST | `/transfers` | Move money. Needs an `Idempotency-Key` header |
-| GET | `/transfers?limit=` | Recent transfers, newest first |
-| GET | `/transfers/{id}` | One transfer |
-| GET | `/healthz` | Liveness. Add `?deep=1` to also check the books balance |
+| GET, POST | `/customers` | List (`?q=`) or create customers |
+| GET | `/customers/{id}` | A customer with accounts and recent transfers |
+| GET, POST | `/accounts` | Accounts with balances and owners |
+| GET, PATCH | `/accounts/{id}` | One account; freeze or unfreeze with `{"frozen":true}` |
+| GET | `/accounts/{id}/entries?before=&limit=` | Entries, newest first, keyset pages |
+| POST | `/transfers` | Move money (`Idempotency-Key` header required) |
+| GET | `/transfers?status=&q=&account_id=&customer_id=&before=` | Search and filter |
+| GET | `/transfers/{id}` | A transfer with its entries and events |
+| POST | `/transfers/{id}/reverse` | Refund once |
+| GET | `/events?type=` | The event log |
+| GET, POST | `/webhooks/endpoints` | Endpoints with 24-hour delivery counts |
+| PATCH, DELETE | `/webhooks/endpoints/{id}` | Pause, resume or delete |
+| GET | `/webhooks/deliveries[/{id}]` | Deliveries, and one with every attempt and its payload |
+| POST | `/webhooks/deliveries/{id}/retry` | Send again now |
+| POST | `/reconciliations?account_id=` | Compare a bank CSV (`date,reference,amount`) with the ledger |
+| GET | `/stats`, `/metrics`, `/healthz?deep=1` | Console numbers, Prometheus metrics, books check |
 
 | Status | When |
 | --- | --- |
-| 201 | Transfer created |
-| 200 + `Idempotent-Replayed: true` | Same key and same request: the original transfer is returned |
-| 409 | Same key, different request |
-| 422 | Validation error, insufficient funds or currency mismatch |
-| 404 | Unknown account or transfer |
-
-## How it works
-
-```
-cmd/server/          main: config, database pool, HTTP server, graceful shutdown
-internal/ledger/     the domain: accounts, transfers, entries, invariants
-internal/demo/       made-up books for the public demo
-internal/web/        the browser app, embedded in the binary
-internal/httpapi/    JSON handlers, error-to-status mapping, request logging
-internal/testdb/     gives each test a fresh schema on a real PostgreSQL
-migrations/          the SQL schema, embedded into the binary
-```
-
-A transfer runs in one database transaction:
-
-1. **Check the idempotency key.** If a transfer with that key exists, return it (same request) or refuse (different request).
-2. **Lock both accounts** with `SELECT … FOR UPDATE`, always in id order. Two transfers going opposite ways lock in the same order, so they can't deadlock.
-3. **Validate:** both accounts exist, currencies match, and the sender has enough money unless overdraft is allowed.
-4. **Insert the transfer** with `ON CONFLICT (idempotency_key) DO NOTHING`. If another request with the same key committed in the meantime, roll back and return that one.
-5. **Write the two entries and update both cached balances** in a single batch, then commit.
-
-`CheckInvariants` verifies that all entries sum to zero and that each cached balance equals the sum of its entries.
-
-### Why these choices
-
-- **Cached balance and entries in the same transaction.** Reading a balance is one row read, and it can't drift from the entry history.
-- **Database constraints as a backstop.** Positive amounts, non-negative balances unless overdraft is allowed, a unique idempotency key and valid currency codes are all enforced by PostgreSQL even if the code had a bug.
-- **Keyset pagination** (`WHERE id < $before`) stays fast at any depth, unlike `OFFSET`.
-- **Unknown JSON fields are rejected**, request bodies are capped at 64 KiB, and internal errors are logged but never sent to clients.
+| 201 | Transfer posted |
+| 200 + `Idempotent-Replayed: true` | Same key and same request: the stored result |
+| 402 | Declined (insufficient funds or a frozen account); the stored transfer is in the body |
+| 409 | Same key for a different request, or a second refund |
+| 422 | Validation error or currency mismatch |
 
 ## Tests
 
-The tests run against a real PostgreSQL database.
-
 ```bash
 createdb ledger_test
-make test     # go test -race -p 1 ./...
+make test     # go test -race -p 1 ./... against a real PostgreSQL
 make lint     # gofmt and go vet
 ```
 
-They cover transfers and balances, insufficient funds, currency mismatch, validation, idempotent retries and conflicts, concurrent transfers in both directions, concurrent identical retries, and the HTTP layer. CI runs lint and tests against a PostgreSQL service container and builds the Docker image.
+18 tests cover posting and balances, declines and their replays, frozen accounts, refunds (once, only posted, not a refund of a refund), validation, idempotent retries and conflicts, 100 concurrent transfers in both directions, 20 identical retries at once, webhook signing, retries, giving up and the internal-address guard, reconciliation, the metrics histogram, the HTTP layer and the demo data. CI runs them with the race detector against a PostgreSQL service, and builds the Docker image; another workflow drives the console with Playwright for the screenshots.
 
 ## What I'd add next
 
-- Multi-leg transfers (more than two entries, e.g. a payment with a fee)
-- Holds and two-phase transfers (reserve, then capture or release)
-- An audit endpoint and daily balance snapshots
-- Authentication and per-tenant accounts
-- OpenAPI spec and Prometheus metrics
+- Holds and two-phase transfers (authorise, then capture or release)
+- Multi-leg transfers, e.g. a payment and its fee in one transfer
+- API keys with scopes, and per-tenant data
+- An OpenAPI spec

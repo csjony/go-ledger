@@ -3,34 +3,51 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Ledger: double-entry transfers in Go and PostgreSQL</title>
-<meta name="description" content="A double-entry money ledger API in Go and PostgreSQL: exactly-once transfers with idempotency keys, row locks in a fixed order, and balances that always add up.">
+<title>go-ledger: a payments ledger with an operator console</title>
+<meta name="description" content="A payments ledger in Go and PostgreSQL: exactly-once transfers, declines, refunds, signed webhooks with retries, reconciliation and Prometheus metrics.">
 <link rel="stylesheet" href="demo.css">
+<style>
+  .points { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 14px; margin: 24px 0 4px; padding: 0; list-style: none; }
+  .points li { background: #fff; border: 1px solid #e5e7eb; border-radius: 12px; padding: 14px 16px; font-size: 14px; color: #4b5563; }
+  .points b { display: block; color: #111827; margin-bottom: 3px; }
+  .shots img { border-radius: 10px; }
+</style>
 </head>
 <body>
 <header class="top"><div class="wrap">
-  <a class="brand" href="./">Ledger <small>go-ledger</small></a>
+  <a class="brand" href="./">go-ledger <small>payments ledger</small></a>
   <nav><a href="https://github.com/csjony/go-ledger">Source on GitHub</a></nav>
 </div></header>
 <main class="wrap">
   <section class="hero">
-    <h1>Money moves exactly once. The books always balance.</h1>
-    <p>A double-entry ledger API in Go. Every transfer writes a debit and a matching credit in one transaction. Idempotency keys make retries safe, accounts are locked in a fixed order so opposite transfers never deadlock, and a database constraint stops balances going below zero. A small web app on top lets you try all of it, including 40 transfers at the same moment.</p>
-    <p id="live" style="margin-top:18px" hidden><a id="live-link" href="#"><button class="primary" type="button">Open the live app</button></a>
-      <span class="muted" style="font-size:13px;margin-left:8px">It runs on a free server that sleeps when idle, so the first visit can take about a minute. No sign-in needed.</span></p>
-    <div class="chips"><span class="chip">Go 1.27</span><span class="chip">net/http</span><span class="chip">pgx</span><span class="chip">PostgreSQL</span><span class="chip">Double-entry accounting</span><span class="chip">Idempotency keys</span><span class="chip">Race-tested</span><span class="chip">Distroless Docker</span></div>
+    <h1>Money moves once. Everyone hears about it.</h1>
+    <p>A payments ledger in Go and PostgreSQL with an operator console: double-entry transfers that are safe to retry, recorded declines, one-time refunds, signed webhooks with retries, bank reconciliation and Prometheus metrics.</p>
+    <p id="live" style="margin-top:18px" hidden><a id="live-link" href="#"><button class="primary" type="button">Open the live console</button></a>
+      <span class="muted" style="font-size:13px;margin-left:8px">Two weeks of made-up payments between 12 customers, plus live traffic. The free server sleeps when idle, so the first visit can take about a minute.</span></p>
+    <div class="chips"><span class="chip">Go 1.27</span><span class="chip">PostgreSQL</span><span class="chip">pgx</span><span class="chip">net/http</span><span class="chip">log/slog</span><span class="chip">Prometheus</span><span class="chip">Docker</span><span class="chip">Playwright</span></div>
+    <ul class="points">
+      <li><b>Exactly once</b>Idempotency keys, row locks in a fixed order, and a check that the books balance.</li>
+      <li><b>Outbox webhooks</b>Written with the transfer, signed with HMAC, retried five times with backoff.</li>
+      <li><b>Reconciliation</b>A bank CSV matched to transfers: fees, items in transit and amount differences.</li>
+      <li><b>Observable</b>Prometheus metrics and p95 latency from the service's own histogram.</li>
+    </ul>
   </section>
   <section>
     <div class="shots">
-      <figure><img src="shots/retry.png" alt="Sending the same request again"><figcaption>Send the same request twice: the second answer is the original transfer, and nothing moves again</figcaption></figure>
-      <figure><img src="shots/stress.png" alt="40 transfers at once"><figcaption>40 transfers at the same moment, in both directions: all go through and the books still balance</figcaption></figure>
-      <figure><img src="shots/refused.png" alt="A transfer larger than the balance is refused"><figcaption>More than the account holds is refused, and nothing changes</figcaption></figure>
+      <figure><img src="shots/home.png" alt="The console's home page"><figcaption>Volume, approval rate, webhook delivery, latency, a live feed and the books check</figcaption></figure>
+      <figure><img src="shots/webhooks.png" alt="Webhook endpoints and deliveries"><figcaption>Webhook endpoints, deliveries with the next retry, and what the sandbox receiver got, signature checked</figcaption></figure>
+      <figure><img src="shots/delivery.png" alt="One delivery with its attempts and payload"><figcaption>A delivery to an endpoint that's down: each attempt, the backoff, and the signed payload</figcaption></figure>
+      <figure><img src="shots/reconcile.png" alt="A reconciliation report"><figcaption>Reconciling the bank's statement: a fee, a payout in transit and one amount off by a euro</figcaption></figure>
+      <figure><img src="shots/transfer.png" alt="A refunded transfer with entries and events"><figcaption>A refunded transfer: its debit and credit, its events, and the link to the refund</figcaption></figure>
+      <figure><img src="shots/idempotency.png" alt="Sending the same request twice"><figcaption>The same request sent twice: the second answer is a replay, and no money moves twice</figcaption></figure>
+      <figure><img src="shots/transfers.png" alt="Transfers"><figcaption>Transfers with posted, declined, refund and refunded states</figcaption></figure>
+      <figure><img src="shots/customer.png" alt="A customer with a frozen account"><figcaption>A customer whose wallet compliance froze: her payment was declined</figcaption></figure>
+      <figure><img src="shots/developers.png" alt="Stress test and metrics"><figcaption>40 transfers at once, the books check and the live Prometheus metrics</figcaption></figure>
     </div>
   </section>
 </main>
-<footer class="wrap">Ledger (go-ledger) is a portfolio project by Md. Jamshedul Hoque, built with AI-assisted engineering.</footer>
+<footer class="wrap">go-ledger is a portfolio project by Md. Jamshedul Hoque, built with AI-assisted engineering.</footer>
 <script>
-  // Set by the Demo site workflow once the app is hosted.
   fetch('live.json').then((r) => r.ok ? r.json() : null).then((c) => {
     if (c && c.url) { document.getElementById('live-link').href = c.url; document.getElementById('live').hidden = false; }
   }).catch(() => {});

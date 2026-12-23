@@ -3,49 +3,38 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Ledger: double-entry transfers, exactly once</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231e3a8a'/%3E%3Cpath d='M9 12h14M9 20h14M12 9l-3 3 3 3M20 17l3 3-3 3' stroke='white' stroke-width='2' fill='none' stroke-linecap='round'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="/app.css">
+<title>Ledger console</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%234f46e5'/%3E%3Cpath d='M9 11h14M9 16h14M9 21h9' stroke='white' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="app.css">
 </head>
 <body>
-<div id="demo-banner" class="demo-banner" hidden>Public demo with made-up accounts. The books start over whenever the server restarts. <a href="https://github.com/csjony/go-ledger">Source on GitHub</a></div>
-<header class="top"><div class="wrap">
-  <span class="brand"><span class="mark">⇄</span> Ledger</span>
-  <button id="check" type="button">Check the books</button>
-</div></header>
-<main class="wrap">
-  <p id="books" class="books" hidden></p>
-  <div class="grid">
-    <section class="card">
-      <h2>Accounts</h2>
-      <table id="accounts"><thead><tr><th>#</th><th>Account</th><th class="num">Balance</th></tr></thead><tbody></tbody></table>
-      <form id="acc-form" class="inline">
-        <input id="acc-name" placeholder="New account name" maxlength="100" required>
-        <select id="acc-cur" aria-label="Currency"><option>EUR</option><option>USD</option><option>GBP</option></select>
-        <button>Open</button>
-      </form>
-    </section>
-    <section class="card">
-      <h2>Move money</h2>
-      <form id="tx-form" class="tx-form">
-        <label>From <select id="tx-from"></select></label>
-        <label>To <select id="tx-to"></select></label>
-        <label>Amount <input id="tx-amount" type="number" min="0.01" step="0.01" value="25.00" required></label>
-        <label>What for <input id="tx-what" maxlength="200" value="Dinner"></label>
-        <div class="span2 row"><button class="primary">Send</button><button type="button" id="retry" disabled>Send the same request again</button></div>
-      </form>
-      <div id="result" class="result" hidden></div>
-      <h2 style="margin-top:20px">Stress test</h2>
-      <p class="muted small">Fires 40 transfers at the same moment, half each way between Ana and Ben, then checks that every cent is accounted for.</p>
-      <button id="race" type="button">Run 40 transfers at once</button>
-      <div id="race-result" class="result" hidden></div>
-    </section>
-  </div>
-  <section class="card">
-    <h2 id="entries-title">Entries</h2>
-    <table id="entries"><thead><tr><th>Entry</th><th>Transfer</th><th>When</th><th>Other side</th><th class="num">Amount</th></tr></thead><tbody></tbody></table>
-  </section>
-</main>
-<script src="/app.js"></script>
+<div id="demo-banner" class="demo-banner" hidden>Public demo with made-up customers and money. It resets whenever the server restarts, and a little live traffic runs while you watch. <a href="https://github.com/csjony/go-ledger">Source on GitHub</a></div>
+<div id="shell">
+  <aside class="side">
+    <span class="brand"><span class="mark"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M9 11h14M9 16h14M9 21h9"/></svg></span>Ledger <small>console</small></span>
+    <nav id="nav">
+      <a href="#/home" data-view="home">Home</a>
+      <a href="#/transfers" data-view="transfers">Transfers</a>
+      <a href="#/customers" data-view="customers">Customers</a>
+      <a href="#/accounts" data-view="accounts">Accounts</a>
+      <a href="#/webhooks" data-view="webhooks">Webhooks</a>
+      <a href="#/reconcile" data-view="reconcile">Reconciliation</a>
+      <a href="#/events" data-view="events">Events</a>
+      <a href="#/developers" data-view="developers">Developers</a>
+    </nav>
+    <div class="side-foot">
+      <div id="books-pill" class="pill">Checking the books…</div>
+      <a class="muted small" href="/metrics">Prometheus metrics</a>
+    </div>
+  </aside>
+  <main class="main">
+    <header class="main-top"><h1 id="view-title"></h1><div id="view-actions" class="actions"></div></header>
+    <div id="view"></div>
+  </main>
+</div>
+<div id="drawer" class="drawer" hidden><div class="drawer-panel"><button class="close" id="drawer-close" type="button" aria-label="Close">×</button><div id="drawer-body"></div></div></div>
+<dialog id="modal"><form method="dialog" id="modal-form"><h2 id="modal-title"></h2><div id="modal-body"></div><div id="modal-result"></div><p id="modal-error" class="error" role="alert"></p><div class="modal-actions"><button value="cancel" class="btn ghost" formnovalidate>Close</button><button value="ok" class="btn primary" id="modal-ok">Save</button></div></form></dialog>
+<div id="toast" class="toast" role="status" hidden></div>
+<script src="app.js"></script>
 </body>
 </html>

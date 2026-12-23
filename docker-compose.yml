@@ -20,5 +20,6 @@ services:
         condition: service_healthy
     environment:
       DATABASE_URL: postgres://ledger:ledger@db:5432/ledger
+      LEDGER_DEMO: ${LEDGER_DEMO:-false}
     ports:
       - "8080:8080"
