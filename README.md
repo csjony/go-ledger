@@ -18,7 +18,7 @@
 
 </div>
 
-> Portfolio project, built with AI-assisted engineering..
+> Portfolio project, built with AI-assisted engineering.
 
 ![Ledger console walkthrough: home, transfers, idempotency, webhooks, reconciliation](docs/walkthrough.gif)
 
