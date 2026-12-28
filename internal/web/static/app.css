@@ -133,4 +133,4 @@ dialog form { padding: 22px; display: grid; gap: 12px; }
   .g2, .g3, .g4, .g5 { grid-template-columns: 1fr 1fr; }
   .main { padding: 18px 14px; }
 }
-@media (max-width: 600px) { .g2, .g3, .g4, .g5 { grid-template-columns: 1fr; } }
+@media (max-width: 600px) { .g2, .g3, .g4 { grid-template-columns: 1fr; } .g5 { grid-template-columns: 1fr 1fr; } .g5 > :last-child:nth-child(odd) { grid-column: 1 / -1; } }

@@ -10,7 +10,12 @@
   .points { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 14px; margin: 24px 0 4px; padding: 0; list-style: none; }
   .points li { background: #fff; border: 1px solid #e5e7eb; border-radius: 12px; padding: 14px 16px; font-size: 14px; color: #4b5563; }
   .points b { display: block; color: #111827; margin-bottom: 3px; }
-  .shots img { border-radius: 10px; }
+  .shots { grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); }
+  .shots img { border-radius: 10px; aspect-ratio: 16 / 10; object-fit: cover; object-position: top left; }
+  .shots figure.wide { grid-column: 1 / -1; }
+  .shots figure.wide img { aspect-ratio: auto; }
+  .shots a { display: block; }
+  .shots a:hover img { border-color: #2563eb; }
 </style>
 </head>
 <body>
@@ -33,16 +38,18 @@
     </ul>
   </section>
   <section>
+    <h2>Inside the console</h2>
+    <p class="muted" style="margin-top:-6px">Captured by CI from the real server on every push. Click any picture for full size.</p>
     <div class="shots">
-      <figure><img src="shots/home.png" alt="The console's home page"><figcaption>Volume, approval rate, webhook delivery, latency, a live feed and the books check</figcaption></figure>
-      <figure><img src="shots/webhooks.png" alt="Webhook endpoints and deliveries"><figcaption>Webhook endpoints, deliveries with the next retry, and what the sandbox receiver got, signature checked</figcaption></figure>
-      <figure><img src="shots/delivery.png" alt="One delivery with its attempts and payload"><figcaption>A delivery to an endpoint that's down: each attempt, the backoff, and the signed payload</figcaption></figure>
-      <figure><img src="shots/reconcile.png" alt="A reconciliation report"><figcaption>Reconciling the bank's statement: a fee, a payout in transit and one amount off by a euro</figcaption></figure>
-      <figure><img src="shots/transfer.png" alt="A refunded transfer with entries and events"><figcaption>A refunded transfer: its debit and credit, its events, and the link to the refund</figcaption></figure>
-      <figure><img src="shots/idempotency.png" alt="Sending the same request twice"><figcaption>The same request sent twice: the second answer is a replay, and no money moves twice</figcaption></figure>
-      <figure><img src="shots/transfers.png" alt="Transfers"><figcaption>Transfers with posted, declined, refund and refunded states</figcaption></figure>
-      <figure><img src="shots/customer.png" alt="A customer with a frozen account"><figcaption>A customer whose wallet compliance froze: her payment was declined</figcaption></figure>
-      <figure><img src="shots/developers.png" alt="Stress test and metrics"><figcaption>40 transfers at once, the books check and the live Prometheus metrics</figcaption></figure>
+      <figure class="wide"><a href="shots/home.png" title="Open full size"><img src="shots/home.png" alt="The console's home page" loading="lazy"></a><figcaption>Volume, approval rate, webhook delivery, latency, a live feed and the books check</figcaption></figure>
+      <figure><a href="shots/webhooks.png" title="Open full size"><img src="shots/webhooks.png" alt="Webhook endpoints and deliveries" loading="lazy"></a><figcaption>Webhook endpoints, deliveries with the next retry, and what the sandbox receiver got, signature checked</figcaption></figure>
+      <figure><a href="shots/delivery.png" title="Open full size"><img src="shots/delivery.png" alt="One delivery with its attempts and payload" loading="lazy"></a><figcaption>A delivery to an endpoint that's down: each attempt, the backoff, and the signed payload</figcaption></figure>
+      <figure><a href="shots/reconcile.png" title="Open full size"><img src="shots/reconcile.png" alt="A reconciliation report" loading="lazy"></a><figcaption>Reconciling the bank's statement: a fee, a payout in transit and one amount off by a euro</figcaption></figure>
+      <figure><a href="shots/transfer.png" title="Open full size"><img src="shots/transfer.png" alt="A refunded transfer with entries and events" loading="lazy"></a><figcaption>A refunded transfer: its debit and credit, its events, and the link to the refund</figcaption></figure>
+      <figure><a href="shots/idempotency.png" title="Open full size"><img src="shots/idempotency.png" alt="Sending the same request twice" loading="lazy"></a><figcaption>The same request sent twice: the second answer is a replay, and no money moves twice</figcaption></figure>
+      <figure><a href="shots/transfers.png" title="Open full size"><img src="shots/transfers.png" alt="Transfers" loading="lazy"></a><figcaption>Transfers with posted, declined, refund and refunded states</figcaption></figure>
+      <figure><a href="shots/customer.png" title="Open full size"><img src="shots/customer.png" alt="A customer with a frozen account" loading="lazy"></a><figcaption>A customer whose wallet compliance froze: the payment was declined</figcaption></figure>
+      <figure><a href="shots/developers.png" title="Open full size"><img src="shots/developers.png" alt="Stress test and metrics" loading="lazy"></a><figcaption>40 transfers at once, the books check and the live Prometheus metrics</figcaption></figure>
     </div>
   </section>
 </main>

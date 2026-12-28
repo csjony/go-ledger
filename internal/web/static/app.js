@@ -181,13 +181,13 @@ views.home = async (el, actions) => {
   const draw = async () => {
     const [{ ledger: s, runtime: rt }, recent] = await Promise.all([get('/stats'), get('/transfers?limit=8')]);
     const tried = s.posted_24h + s.declined_24h;
-    const wh = s.webhooks, whTotal = wh.succeeded_24h + wh.failed_24h;
+    const wh = s.webhooks;
     const eurDays = s.days.filter((d) => d.currency === 'EUR');
     el.innerHTML = `<div class="grid g5">
       <div class="card kpi"><span>Volume, last 24 h</span><b>${fmt(s.volume_24h.EUR ?? 0)}</b><em>${s.volume_24h.USD ? `and ${fmt(s.volume_24h.USD, 'USD')}` : 'EUR'}</em></div>
       <div class="card kpi"><span>Transfers, last 24 h</span><b>${s.posted_24h}</b><em>${s.declined_24h} declined</em></div>
       <div class="card kpi"><span>Approval rate</span><b>${tried ? ((s.posted_24h / tried) * 100).toFixed(1) : '100'}%</b><em>${Object.entries(s.declines_7d).map(([k, v]) => `${v} ${(reasons[k] || k).toLowerCase()}`).join(', ') || 'no declines'} in 7 days</em></div>
-      <div class="card kpi"><span>Webhooks delivered</span><b>${whTotal ? ((wh.succeeded_24h / whTotal) * 100).toFixed(0) : '–'}%</b><em>${wh.pending} pending, ${wh.retried_24h} needed a retry</em></div>
+      <div class="card kpi"><span>Webhooks delivered</span><b>${wh.succeeded_24h}</b><em>last 24 h · ${wh.retried_24h} retried, ${wh.pending} waiting${S.demo ? ' (one demo endpoint is down on purpose)' : ''}</em></div>
       <div class="card kpi"><span>API latency</span><b>${rt.p95_ms} ms</b><em>p95 · p50 ${rt.p50_ms} ms · ${rt.requests} requests</em></div></div>
     <div class="grid g3 mt">
       <div class="card"><h2>Volume per day <small>last 14 days</small></h2>${volumeChart(eurDays)}</div>
