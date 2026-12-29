@@ -127,6 +127,8 @@
     for (let n = w.nextNode(); n; n = w.nextNode()) if (/sleeps when nobody visits/.test(n.textContent)) n.textContent = '';
   };
   const qo = new MutationObserver((list) => list.forEach((m) => m.addedNodes.forEach((n) => n.nodeType === 1 && quiet(n))));
+  quiet(document.documentElement);
+  addEventListener('DOMContentLoaded', () => quiet(document.body));
   qo.observe(document.documentElement, { childList: true, subtree: true });
   setTimeout(() => qo.disconnect(), 10000);
   const css = document.createElement('style');
