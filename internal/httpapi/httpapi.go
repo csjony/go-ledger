@@ -255,7 +255,7 @@ func (a *API) listEntries(w http.ResponseWriter, r *http.Request) {
 
 func (a *API) listTransfers(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	f := ledger.TransferFilter{Status: q.Get("status"), Query: q.Get("q")}
+	f := ledger.TransferFilter{Status: q.Get("status"), Query: q.Get("q"), HideTests: q.Get("tests") == "hide"}
 	f.AccountID, _ = strconv.ParseInt(q.Get("account_id"), 10, 64)
 	f.CustomerID, _ = strconv.ParseInt(q.Get("customer_id"), 10, 64)
 	f.Before, _ = strconv.ParseInt(q.Get("before"), 10, 64)

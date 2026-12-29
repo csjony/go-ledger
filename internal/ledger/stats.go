@@ -23,6 +23,7 @@ type Stats struct {
 	Declined24h int              `json:"declined_24h"`
 	Volume24h   map[string]int64 `json:"volume_24h"`
 	Reversed7d  int              `json:"reversed_7d"`
+	Tests24h    int              `json:"tests_24h"` // stress-test transfers, left out of the other figures
 	Days        []DayStats       `json:"days"`
 	Declines    map[string]int   `json:"declines_7d"`
 	Webhooks    struct {
@@ -44,14 +45,15 @@ func (l *Ledger) Stats(ctx context.Context, days int) (Stats, error) {
 		SELECT (SELECT count(*) FROM customers), (SELECT count(*) FROM accounts),
 		       count(*) FILTER (WHERE status = 'posted' AND created_at > now() - interval '24 hours'),
 		       count(*) FILTER (WHERE status = 'declined' AND created_at > now() - interval '24 hours'),
-		       count(*) FILTER (WHERE status = 'posted' AND reverses_id IS NOT NULL AND created_at > now() - interval '7 days')
-		FROM transfers`).Scan(&s.Customers, &s.Accounts, &s.Posted24h, &s.Declined24h, &s.Reversed7d)
+		       count(*) FILTER (WHERE status = 'posted' AND reverses_id IS NOT NULL AND created_at > now() - interval '7 days'),
+		       (SELECT count(*) FROM transfers t WHERE NOT (`+notTest+`) AND created_at > now() - interval '24 hours')
+		FROM transfers t WHERE `+notTest).Scan(&s.Customers, &s.Accounts, &s.Posted24h, &s.Declined24h, &s.Reversed7d, &s.Tests24h)
 	if err != nil {
 		return s, err
 	}
 	rows, err := l.pool.Query(ctx, `
-		SELECT currency, SUM(amount) FROM transfers
-		WHERE status = 'posted' AND created_at > now() - interval '24 hours' GROUP BY currency`)
+		SELECT currency, SUM(amount) FROM transfers t
+		WHERE status = 'posted' AND created_at > now() - interval '24 hours' AND `+notTest+` GROUP BY currency`)
 	if err != nil {
 		return s, err
 	}
@@ -67,8 +69,8 @@ func (l *Ledger) Stats(ctx context.Context, days int) (Stats, error) {
 	rows.Close()
 
 	rows, err = l.pool.Query(ctx, `
-		SELECT decline_reason, count(*) FROM transfers
-		WHERE status = 'declined' AND created_at > now() - interval '7 days' GROUP BY 1`)
+		SELECT decline_reason, count(*) FROM transfers t
+		WHERE status = 'declined' AND created_at > now() - interval '7 days' AND `+notTest+` GROUP BY 1`)
 	if err != nil {
 		return s, err
 	}
@@ -92,7 +94,7 @@ func (l *Ledger) Stats(ctx context.Context, days int) (Stats, error) {
 		FROM generate_series(date_trunc('day', now()) - make_interval(days => $1 - 1), date_trunc('day', now()), interval '1 day') AS d(day)
 		CROSS JOIN (SELECT DISTINCT currency FROM accounts) c
 		LEFT JOIN transfers t ON t.currency = c.currency
-		     AND t.created_at >= d.day AND t.created_at < d.day + interval '1 day'
+		     AND t.created_at >= d.day AND t.created_at < d.day + interval '1 day' AND `+notTest+`
 		GROUP BY d.day, c.currency ORDER BY d.day, c.currency`, days)
 	if err != nil {
 		return s, err

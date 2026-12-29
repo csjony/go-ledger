@@ -527,7 +527,16 @@ type TransferFilter struct {
 	Query      string // matches the description or the idempotency key
 	Before     int64  // keyset pagination: ids below this one
 	Limit      int
+	HideTests  bool // leave out stress-test transfers (idempotency keys starting with TestKeyPrefix)
 }
+
+// TestKeyPrefix marks transfers sent by the console's stress test. They are real
+// transfers and stay in the books, but the console can leave them out of its lists
+// and figures so a burst of identical test payments doesn't drown the story.
+const TestKeyPrefix = "test_"
+
+// notTest is a SQL condition on transfers aliased t that leaves stress tests out.
+const notTest = `t.idempotency_key NOT LIKE 'test\_%'`
 
 // ListTransfers returns transfers newest first.
 func (l *Ledger) ListTransfers(ctx context.Context, f TransferFilter) ([]Transfer, error) {
@@ -554,6 +563,9 @@ func (l *Ledger) ListTransfers(ctx context.Context, f TransferFilter) ([]Transfe
 	}
 	if f.Before > 0 {
 		add("t.id < ?", f.Before)
+	}
+	if f.HideTests {
+		where = append(where, notTest)
 	}
 	args = append(args, f.Limit)
 	rows, err := l.pool.Query(ctx, transferSelect+` WHERE `+strings.Join(where, " AND ")+

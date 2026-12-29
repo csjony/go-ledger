@@ -16,15 +16,15 @@ const ago = (s) => {
 };
 const inSecs = (s) => { const sec = Math.round((new Date(s) - Date.now()) / 1000); return sec <= 0 ? 'now' : sec < 90 ? `in ${sec}s` : `in ${Math.round(sec / 60)} min`; };
 const acc = (id) => S.accounts.find((a) => a.id === id);
-const newKey = () => `ui_${crypto.randomUUID().slice(0, 18)}`;
+const newKey = (prefix = 'ui_') => `${prefix}${crypto.randomUUID().slice(0, 18)}`;
 const reasons = { insufficient_funds: 'Insufficient funds', account_frozen: 'Account frozen' };
 const icon = (n, cls = '') => `<svg class="icon ${cls}" aria-hidden="true"><use href="#i-${n}"/></svg>`;
 
 // Initials on a colour picked from the name, so the same party always looks the same.
 const hues = ['#0d6b4e', '#1d4ed8', '#7c3aed', '#b45309', '#be123c', '#0e7490', '#4d7c0f', '#9d174d', '#334155', '#a16207'];
 function avatar(name, { square = false } = {}) {
-  const n = String(name || '?').replace(/ · .*$/, '');
-  const ini = n.split(/[\s&]+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
+  const n = String(name || '?').replace(/ · .*$/, '').replace(/\(.*?\)/g, '');
+  const ini = n.split(/[^\p{L}\p{N}]+/u).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
   let h = 0; for (const c of n) h = (h * 31 + c.charCodeAt(0)) >>> 0;
   return `<span class="avatar ${square ? 'sq' : ''}" style="background:${hues[h % hues.length]}" aria-hidden="true">${esc(ini || '?')}</span>`;
 }
@@ -288,7 +288,7 @@ views.home = async (el, actions) => {
   const seen = new Set();
   let first = true;
   const draw = async () => {
-    const [{ ledger: s, runtime: rt }, recent, { endpoints }] = await Promise.all([get('/stats'), get('/transfers?limit=8'), get('/webhooks/endpoints')]);
+    const [{ ledger: s, runtime: rt }, recent, { endpoints }] = await Promise.all([get('/stats'), get('/transfers?limit=8&tests=hide'), get('/webhooks/endpoints')]);
     const tried = s.posted_24h + s.declined_24h;
     const rate = tried ? (s.posted_24h / tried) * 100 : 100;
     const wh = s.webhooks;
@@ -310,7 +310,7 @@ views.home = async (el, actions) => {
           <div class="metrics">
             <div class="metric"><div class="eyebrow">Approval rate, 24 h</div><span class="figure" id="m-rate"></span><div class="meter" aria-hidden="true"><i id="m-rate-bar"></i><i class="bad" id="m-rate-bad"></i></div><p id="m-rate-sub"></p></div>
             <div class="metric"><div class="eyebrow">Webhooks delivered, 24 h</div><span class="figure" id="m-wh"></span><p id="m-wh-sub"></p></div>
-            <div class="metric"><div class="eyebrow">API latency, p95</div><span class="figure" id="m-lat"></span><div class="meter" aria-hidden="true"><i id="m-lat-bar"></i></div><p id="m-lat-sub"></p></div>
+            <div class="metric"><div class="eyebrow">API latency, p95</div><span class="figure" id="m-lat"></span><div class="meter" aria-hidden="true" title="Out of 250 ms"><i id="m-lat-bar"></i></div><p id="m-lat-sub"></p></div>
           </div></section>
         <div class="grid cols-main mt">
           <section class="panel" aria-labelledby="feed-h"><div class="panel-head"><h2 id="feed-h"><span class="status ok" style="border:0;padding:0;color:var(--ink)"><span class="dot"></span></span>Live transfers</h2><a href="#/transfers" class="small">See all transfers</a></div>
@@ -323,15 +323,16 @@ views.home = async (el, actions) => {
       cleanup = volumeChart(el.querySelector('.chart-wrap'), eurDays);
     }
     $('h-vol').textContent = fmt(s.volume_24h.EUR ?? 0);
-    $('h-vol-sub').textContent = `${s.posted_24h} transfers posted${s.volume_24h.USD ? `, plus ${fmt(s.volume_24h.USD, 'USD')}` : ''} · ${fmt(vol14)} over 14 days`;
+    $('h-vol-sub').innerHTML = `${s.posted_24h} transfers posted${s.volume_24h.USD ? `, plus ${fmt(s.volume_24h.USD, 'USD')}` : ''} · ${fmt(vol14)} over 14 days${s.tests_24h ? ` · <a href="#/transfers" id="show-tests">${s.tests_24h} stress-test transfers</a> left out` : ''}`;
+    const st = $('show-tests'); if (st) st.onclick = () => { tx.tests = true; };
     $('m-rate').textContent = `${rate.toFixed(1)}%`;
     $('m-rate-bar').style.width = `${rate}%`; $('m-rate-bad').style.width = `${100 - rate}%`;
     $('m-rate-sub').textContent = `${s.posted_24h} posted, ${s.declined_24h} declined`;
     $('m-wh').textContent = String(wh.succeeded_24h);
-    $('m-wh-sub').textContent = `${wh.retried_24h} needed a retry, ${wh.pending} waiting now${S.demo ? '. One demo endpoint is down on purpose, to show retries.' : ''}`;
+    $('m-wh-sub').textContent = `${wh.retried_24h} retried, ${wh.pending} waiting${S.demo ? ' (one demo endpoint is down on purpose)' : ''}`;
     $('m-lat').textContent = `${rt.p95_ms} ms`;
     $('m-lat-bar').style.width = `${latencyPct}%`;
-    $('m-lat-sub').textContent = `p50 ${rt.p50_ms} ms over ${rt.requests} requests; the bar is out of 250 ms`;
+    $('m-lat-sub').textContent = `p50 ${rt.p50_ms} ms over ${rt.requests} requests`;
     $('feed').innerHTML = feed || `<li style="cursor:default">${empty('No transfers yet', 'New transfers appear here as they post.')}</li>`;
     $('checks').innerHTML = okChecks.map(([t, ok]) => `<li>${icon(ok ? 'circle-check' : 'circle-x', ok ? 'ok' : 'bad')}<span>${t}</span></li>`).join('');
     $('k-ref').textContent = s.reversed_7d;
@@ -345,7 +346,7 @@ views.home = async (el, actions) => {
   every(5000, draw);
 };
 
-const tx = { status: '', q: '', account_id: '', before: 0, stack: [] };
+const tx = { status: '', q: '', account_id: '', tests: false, before: 0, stack: [] };
 views.transfers = async (el, actions) => {
   actions.innerHTML = `<button class="btn primary" id="nt" type="button">${icon('plus', 'sm')}New transfer</button>`;
   $('nt').onclick = () => newTransferModal();
@@ -353,23 +354,25 @@ views.transfers = async (el, actions) => {
   el.innerHTML = `<section class="panel"><form class="toolbar" id="f" role="search">
     <div class="seg" role="group" aria-label="Status">${seg.map(([v, l]) => `<button type="button" data-st="${v}" aria-pressed="${tx.status === v}">${l}</button>`).join('')}</div>
     <div class="field" style="flex:1 1 240px"><svg class="icon sm" aria-hidden="true"><use href="#i-search"/></svg><input type="search" name="q" aria-label="Search by description or idempotency key" placeholder="Search description or key" value="${esc(tx.q)}"></div>
-    <select name="account_id" aria-label="Account" style="flex:0 1 260px"><option value="">All accounts</option>${S.accounts.map((a) => `<option value="${a.id}" ${String(a.id) === String(tx.account_id) ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}</select></form>
+    <select name="account_id" aria-label="Account" style="flex:0 1 260px"><option value="">All accounts</option>${S.accounts.map((a) => `<option value="${a.id}" ${String(a.id) === String(tx.account_id) ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}</select>
+    <label class="check"><input type="checkbox" name="tests" ${tx.tests ? 'checked' : ''}> Show stress tests</label></form>
     <div id="list">${skeleton(8).replace('class="panel"', 'class=""')}</div></section>`;
   let t;
   const reload = () => { tx.before = 0; tx.stack = []; load(); };
-  $('f').oninput = () => { clearTimeout(t); t = setTimeout(() => { tx.q = $('f').q.value; tx.account_id = $('f').account_id.value; reload(); }, 250); };
+  $('f').oninput = () => { clearTimeout(t); t = setTimeout(() => { tx.q = $('f').q.value; tx.account_id = $('f').account_id.value; tx.tests = $('f').tests.checked; reload(); }, 250); };
   $('f').onsubmit = (e) => e.preventDefault();
   $('f').querySelectorAll('[data-st]').forEach((b) => { b.onclick = () => { tx.status = b.dataset.st; $('f').querySelectorAll('[data-st]').forEach((x) => x.setAttribute('aria-pressed', x === b)); reload(); }; });
   const load = async () => {
     const p = new URLSearchParams({ limit: 25 });
     for (const k of ['q', 'status', 'account_id']) if (tx[k]) p.set(k, tx[k]);
     if (tx.before) p.set('before', tx.before);
+    if (!tx.tests) p.set('tests', 'hide');
     const box = $('list');
     let data;
     try { data = await get(`/transfers?${p}`); } catch (err) { if (box) failed(box, err, load); return; }
     if (!$('list')) return;
     box.innerHTML = `${transferTable(data.transfers)}
-      <div class="pager"><span>Page ${tx.stack.length + 1}. Keyset pagination: each page asks for ids below the last one shown.</span><span class="actions"><button class="btn sm" id="newer" type="button" ${tx.stack.length ? '' : 'disabled'}>${icon('chevron-left', 'sm')}Newer</button><button class="btn sm" id="older" type="button" ${data.transfers.length === 25 ? '' : 'disabled'}>Older${icon('chevron-right', 'sm')}</button></span></div>`;
+      <div class="pager"><span>Page ${tx.stack.length + 1}. Keyset pagination: each page asks for ids below the last one shown.${tx.tests ? '' : ' Stress-test transfers are hidden.'}</span><span class="actions"><button class="btn sm" id="newer" type="button" ${tx.stack.length ? '' : 'disabled'}>${icon('chevron-left', 'sm')}Newer</button><button class="btn sm" id="older" type="button" ${data.transfers.length === 25 ? '' : 'disabled'}>Older${icon('chevron-right', 'sm')}</button></span></div>`;
     bindTransfers(box);
     $('older').onclick = () => { tx.stack.push(tx.before); tx.before = data.next_before; load(); };
     $('newer').onclick = () => { tx.before = tx.stack.pop() || 0; load(); };
@@ -542,7 +545,7 @@ views.events = async (el) => {
 
 views.developers = async (el) => {
   const eur = S.accounts.filter((a) => a.currency === 'EUR' && !a.allow_overdraft && !a.frozen && a.customer_name);
-  el.innerHTML = `<div class="grid cols-2"><section class="panel"><div class="panel-head"><h2>${icon('zap')}Stress test</h2></div><div class="panel-body"><p class="muted" style="margin-top:0">Fires 40 transfers at once between two wallets, half each way, then compares their total. Row locks taken in a fixed order mean no deadlocks and no lost updates.</p>
+  el.innerHTML = `<div class="grid cols-2"><section class="panel"><div class="panel-head"><h2>${icon('zap')}Stress test</h2></div><div class="panel-body"><p class="muted" style="margin-top:0">Fires 40 transfers at once between two wallets, half each way, then compares their total. Row locks taken in a fixed order mean no deadlocks and no lost updates. They are real transfers, marked as tests, so the overview and the transfers list leave them out unless you ask to see them.</p>
       <div class="form-grid"><label class="lbl">Between <select id="s-a">${eur.map((a) => `<option value="${a.id}">${esc(a.name)}</option>`).join('')}</select></label><label class="lbl">and <select id="s-b">${eur.map((a, i) => `<option value="${a.id}" ${i === 1 ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}</select></label></div>
       <div style="margin-top:14px"><button class="btn primary" id="race" type="button">Run 40 transfers at once</button></div><div id="race-out" aria-live="polite"></div></div></section>
     <section class="panel"><div class="panel-head"><h2>${icon('shield-check')}Check the books</h2></div><div class="panel-body"><p class="muted" style="margin-top:0">Runs <code>GET /healthz?deep=1</code>: every transfer's entries sum to zero, declined transfers have none, and each cached balance equals the sum of its entries.</p>
@@ -559,7 +562,7 @@ views.developers = async (el) => {
     if (a === b) { $('race-out').innerHTML = `<div class="result bad">${icon('triangle-alert')}<div>Pick two different wallets.</div></div>`; return; }
     $('race').disabled = true;
     const before = (acc(a)?.balance ?? 0) + (acc(b)?.balance ?? 0);
-    const reqs = Array.from({ length: 40 }, (_, i) => call('/transfers', { method: 'POST', key: newKey(), body: { from_account_id: i % 2 ? a : b, to_account_id: i % 2 ? b : a, amount: 137, currency: 'EUR', description: 'Stress test' } }));
+    const reqs = Array.from({ length: 40 }, (_, i) => call('/transfers', { method: 'POST', key: newKey('test_'), body: { from_account_id: i % 2 ? a : b, to_account_id: i % 2 ? b : a, amount: 137, currency: 'EUR', description: 'Stress test' } }));
     const res = await Promise.all(reqs);
     await refreshAccounts();
     const after = acc(a).balance + acc(b).balance;
@@ -574,6 +577,14 @@ views.developers = async (el) => {
 };
 
 // ---------- routing ----------
+// On narrow screens the tab row scrolls; fade the edge that has more tabs behind it.
+function navFade() {
+  const n = $('nav');
+  const more = n.scrollWidth - n.clientWidth - n.scrollLeft > 4, back = n.scrollLeft > 4;
+  n.classList.toggle('more-right', more); n.classList.toggle('more-left', back);
+}
+$('nav').addEventListener('scroll', navFade, { passive: true });
+addEventListener('resize', navFade);
 function setBooks(ok) { const p = $('books-pill'); p.className = `status ${ok ? 'ok' : 'bad'}`; p.querySelector('.txt').textContent = ok ? 'Books balance' : 'Books do not balance'; }
 async function refreshAccounts() { S.accounts = (await get('/accounts')).accounts; }
 
@@ -584,7 +595,8 @@ async function render() {
   if (cleanup) { cleanup(); cleanup = null; }
   closeDrawer();
   $('toast').hidden = true;
-  document.querySelectorAll('#nav a').forEach((a) => { if (a.dataset.view === view) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+  document.querySelectorAll('#nav a').forEach((a) => { if (a.dataset.view === view) { a.setAttribute('aria-current', 'page'); a.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } else a.removeAttribute('aria-current'); });
+  navFade();
   setHead(titles[view], subs[view]);
   document.title = `${titles[view]} · Ledger console`;
   const el = $('view'), actions = $('view-actions');

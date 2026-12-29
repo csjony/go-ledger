@@ -290,3 +290,37 @@ func TestConcurrentRetriesCreateOneTransfer(t *testing.T) {
 		t.Errorf("bob = %d, want 100", got)
 	}
 }
+
+func TestStressTestTransfersCanBeLeftOut(t *testing.T) {
+	l := testdb.New(t)
+	_, alice := funded(t, l, 10_000)
+	bob := account(t, l, "bob", "EUR", false)
+	for i, key := range []string{"real-1", ledger.TestKeyPrefix + "a", ledger.TestKeyPrefix + "b"} {
+		if _, _, err := l.CreateTransfer(ctx, ledger.NewTransfer{
+			IdempotencyKey: key, FromAccountID: alice.ID, ToAccountID: bob.ID, Amount: int64(100 * (i + 1)), Currency: "EUR",
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	all, err := l.ListTransfers(ctx, ledger.TransferFilter{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	shown, err := l.ListTransfers(ctx, ledger.TransferFilter{HideTests: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(all) != 4 || len(shown) != 2 {
+		t.Fatalf("listed %d transfers in all and %d without tests, want 4 and 2", len(all), len(shown))
+	}
+	s, err := l.Stats(ctx, 14)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.Posted24h != 2 || s.Tests24h != 2 || s.Volume24h["EUR"] != 10_100 {
+		t.Fatalf("stats: posted %d, tests %d, volume %d; want 2, 2 and 10100", s.Posted24h, s.Tests24h, s.Volume24h["EUR"])
+	}
+	if err := l.CheckInvariants(ctx); err != nil {
+		t.Fatal(err)
+	}
+}
