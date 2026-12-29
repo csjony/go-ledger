@@ -91,7 +91,9 @@
     const first = [...b.childNodes].find((n) => n.nodeType === 3 && n.textContent.trim());
     const span = Object.assign(document.createElement('span'), { className: 'rec-when', textContent: `Recorded ${when}. ` });
     first ? first.after(span) : b.append(span);
-    if (live) span.after(Object.assign(document.createElement('a'), { href: live, target: '_blank', rel: 'noopener', textContent: 'Open the live server ↗', className: 'rec-live' }), ' · ');
+    if (live) span.after(Object.assign(document.createElement('a'), { href: live, target: '_blank', rel: 'noopener', textContent: 'Open the live server ↗', className: 'rec-live' }));
+    const more = span.nextSibling && span.nextSibling.nextSibling;
+    if (live && more && (more.nodeType === 1 || more.textContent.trim())) span.nextSibling.after(' · ');
   }
   addEventListener('DOMContentLoaded', () => data.then((d) => {
     const when = new Date(d.recorded_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
