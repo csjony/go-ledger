@@ -53,6 +53,12 @@
       const dated = /\d{4}-\d{2}-\d{2}|year=|month=/.test(url.search);
       const hit = answers[key + who] ?? answers[key] ?? (dated ? undefined : Object.entries(answers).find(([k]) => k.split(/[?#]/)[0] === url.pathname && k.endsWith(who))?.[1]);
       if (hit) return new Response(hit.body, { status: hit.status, headers: { 'content-type': hit.type } });
+      // A sign-in left over from an earlier visit (or the live server) isn't one the recording knows: answer as the
+      // server does for a session that has ended, so the app quietly returns to its start.
+      if (who && Object.keys(answers).some((k) => k.split('#')[0].split('?')[0] === url.pathname)) {
+        const m = 'That session isn\'t in the recorded copy; sign in again.';
+        return json(401, { error: m, message: m, detail: m, title: m });
+      }
       note(dated ? 'That day or search wasn\'t part of the recording. The live server answers any.' : 'This view wasn\'t part of the recording. The live server shows it.');
       { const m = 'This view isn\'t in the recorded copy; the live server shows it.'; return json(404, { error: m, message: m, detail: m, title: m }); }
     }
