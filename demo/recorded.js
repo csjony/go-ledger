@@ -77,20 +77,39 @@
     e.preventDefault();
     window.open(new URL(to.pathname.slice(1) + to.search, live).href, '_blank', 'noopener');
   }, true);
-  addEventListener('DOMContentLoaded', () => {
-    const b = bannerSel && bannerText && document.querySelector(bannerSel);
-    if (!b) return;
+  // The app's own demo banner says this is a recorded copy, with the date and a link to the live server, so
+  // nothing floats over the page. Apps without a banner get a small label in the corner instead. Apps that draw
+  // their banner later (Angular, Vue) are watched until it appears.
+  const banner = () => (bannerSel && document.querySelector(bannerSel)) || null;
+  function mark(b, when) {
+    if (b.dataset.rec) return;
+    b.dataset.rec = '1';
     const t = [...b.childNodes].find((n) => n.nodeType === 3 && n.textContent.trim());
-    if (t) t.textContent = bannerText + ' '; else b.prepend(bannerText + ' ');
-  });
+    if (bannerText) { if (t) t.textContent = bannerText + ' '; else b.prepend(bannerText + ' '); }
+    const first = [...b.childNodes].find((n) => n.nodeType === 3 && n.textContent.trim());
+    const span = Object.assign(document.createElement('span'), { className: 'rec-when', textContent: `Recorded ${when}. ` });
+    first ? first.after(span) : b.append(span);
+    if (live) span.after(Object.assign(document.createElement('a'), { href: live, target: '_blank', rel: 'noopener', textContent: 'Open the live server ↗', className: 'rec-live' }), ' · ');
+  }
   addEventListener('DOMContentLoaded', () => data.then((d) => {
+    const when = new Date(d.recorded_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+    if (bannerSel) {
+      const b = banner();
+      if (b) return mark(b, when);
+      const mo = new MutationObserver(() => { const x = banner(); if (x) { mark(x, when); } });
+      mo.observe(document.body, { childList: true, subtree: true });
+      setTimeout(() => { mo.disconnect(); if (!banner()) corner(when); }, 8000);
+      return;
+    }
+    corner(when);
+  }));
+  function corner(when) {
     const tag = document.createElement('div');
     tag.id = 'rec-tag';
-    const when = new Date(d.recorded_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
     tag.innerHTML = `<span>Recorded copy · ${when}</span>`;
     if (live) tag.append(Object.assign(document.createElement('a'), { href: live, target: '_blank', rel: 'noopener', textContent: 'Live server ↗' }));
     document.body.append(tag);
-  }));
+  }
   const css = document.createElement('style');
   css.textContent = `#rec-tag{position:fixed;right:12px;bottom:12px;z-index:9999;display:flex;gap:10px;align-items:center;background:#111827;color:#f3f4f6;font:500 12.5px/1.4 system-ui,sans-serif;padding:7px 12px;border-radius:999px;box-shadow:0 4px 14px rgb(0 0 0 / .2)}#rec-tag a{color:#93c5fd}
 #rec-note{position:fixed;left:50%;bottom:58px;transform:translateX(-50%);z-index:10000;max-width:min(520px,calc(100vw - 24px));background:#fff;color:#111827;border:1px solid #d1d5db;border-radius:12px;padding:12px 14px;box-shadow:0 12px 30px rgb(0 0 0 / .18);font:14px/1.45 system-ui,sans-serif;display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center}#rec-note p{margin:0;flex:1 1 100%}#rec-note a{color:#1d4ed8;font-weight:600}#rec-note .rec-x{margin-left:auto;font:inherit;background:none;border:1px solid #d1d5db;border-radius:8px;padding:3px 10px;cursor:pointer}`;
