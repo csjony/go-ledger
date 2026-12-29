@@ -3,6 +3,16 @@ const $ = (id) => document.getElementById(id);
 const S = { accounts: [], customers: [], eventTypes: [], demo: false, sandbox: '' };
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const fmt = (cents, cur = 'EUR') => new Intl.NumberFormat('en-IE', { style: 'currency', currency: cur }).format(cents / 100);
+// Whole units in full weight, the cents smaller, as banking apps print money.
+const money = (cents, cur = 'EUR') => {
+  const parts = new Intl.NumberFormat('en-IE', { style: 'currency', currency: cur }).formatToParts(cents / 100);
+  let out = ''; let frac = false;
+  for (const p of parts) {
+    if (p.type === 'decimal') { frac = true; out += '<small class="cents">.'; continue; }
+    out += frac && p.type === 'fraction' ? `${esc(p.value)}</small>` : esc(p.value);
+  }
+  return `<span class="money" aria-label="${esc(fmt(cents, cur))}">${out}</span>`;
+};
 const short = (cents, cur = 'EUR') => new Intl.NumberFormat('en-IE', { style: 'currency', currency: cur, notation: 'compact', maximumFractionDigits: 1 }).format(cents / 100);
 const when = (s) => new Date(s).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 const day = (s) => new Date(s).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
@@ -113,9 +123,11 @@ const statusBadge = (t) => {
   if (t.reversed_by_id) return `<span class="badge reversed">${icon('undo-2')}Refunded</span>`;
   return `<span class="badge posted">${icon('check')}Posted</span>`;
 };
-const amount = (t) => `<span class="amount ${t.status === 'declined' ? 'void' : ''}">${fmt(t.amount, t.currency)}</span>`;
+const amount = (t) => `<span class="amount ${t.status === 'declined' ? 'void' : ''}">${money(t.amount, t.currency)}</span>`;
 
 // ---------- states ----------
+// Placeholder rows shaped like the transfer table, so the page doesn't jump when it loads.
+const skeletonRows = (rows = 8) => `<div class="sk-table" aria-hidden="true">${Array.from({ length: rows }, (_, i) => `<div class="sk-row"><span class="sk sk-av"></span><span class="sk-lines"><span class="sk" style="width:${46 - (i % 3) * 8}%"></span><span class="sk" style="width:${28 + (i % 2) * 8}%"></span></span><span class="sk sk-pill"></span><span class="sk sk-amt"></span></div>`).join('')}</div><span class="vh" role="status">Loading transfers</span>`;
 const skeleton = (rows = 6) => `<div class="panel"><div class="panel-body" style="display:grid;gap:14px">${Array.from({ length: rows }, (_, i) => `<span class="sk" style="height:18px;width:${88 - (i % 3) * 14}%"></span>`).join('')}</div></div>`;
 const empty = (title, text, ic = 'inbox') => `<div class="state">${icon(ic)}<b>${esc(title)}</b><span>${esc(text)}</span></div>`;
 function failed(el, err, retry) {
@@ -190,13 +202,26 @@ function volumeChart(box, days) {
 // ---------- shared bits ----------
 function transferTable(list) {
   if (!list.length) return empty('No transfers match', 'Try another status, account or search.', 'search');
-  return `<table class="stack-sm"><thead><tr><th>Parties</th><th>Description</th><th>Status</th><th>When</th><th class="num">Amount</th></tr></thead><tbody>
-    ${list.map((t) => `<tr class="row" data-transfer="${t.id}" aria-label="Transfer ${t.id}: ${esc(t.from_name)} to ${esc(t.to_name)}, ${fmt(t.amount, t.currency)}, ${t.status}">
+  const byDay = [];
+  for (const t of list) {
+    const d = new Date(t.created_at).toDateString();
+    if (!byDay.length || byDay.at(-1).d !== d) byDay.push({ d, at: t.created_at, rows: [] });
+    byDay.at(-1).rows.push(t);
+  }
+  const dayHead = (g) => {
+    const posted = {}; let declined = 0;
+    for (const t of g.rows) { if (t.status === 'declined') declined++; else posted[t.currency] = (posted[t.currency] || 0) + t.amount; }
+    const sums = Object.entries(posted).map(([cur, v]) => fmt(v, cur)).join(' + ') || 'nothing';
+    return `<tr class="day-row"><th colspan="5" scope="rowgroup"><span class="d">${day(g.at)}</span><span class="d-sum">${g.rows.length} ${g.rows.length === 1 ? 'transfer' : 'transfers'} · ${sums} posted${declined ? ` · ${declined} declined` : ''}</span></th></tr>`;
+  };
+  const row = (t) => `<tr class="row" data-transfer="${t.id}" aria-label="Transfer ${t.id}: ${esc(t.from_name)} to ${esc(t.to_name)}, ${fmt(t.amount, t.currency)}, ${t.status}">
       <td class="c-main"><div class="party">${avatar(t.from_name)}<div class="who"><b>${esc(partyName(t.from_name))} <span class="muted" style="display:inline">→</span> ${esc(partyName(t.to_name))}</b><span>${esc(partyAcct(t.from_name))} to ${esc(partyAcct(t.to_name))}</span></div></div></td>
       <td class="c-hide small">${esc(t.description)}</td>
       <td class="c-side">${statusBadge(t)}</td>
-      <td class="c-meta nowrap small muted">${when(t.created_at)}</td>
-      <td class="c-amt num">${amount(t)}</td></tr>`).join('')}</tbody></table>`;
+      <td class="c-meta nowrap small muted">${new Date(t.created_at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}</td>
+      <td class="c-amt num">${amount(t)}</td></tr>`;
+  return `<table class="stack-sm grouped"><thead><tr><th>Parties</th><th>Description</th><th>Status</th><th>Time</th><th class="num">Amount</th></tr></thead>
+    ${byDay.map((g) => `<tbody>${dayHead(g)}${g.rows.map(row).join('')}</tbody>`).join('')}</table>`;
 }
 function bindTransfers(el) { activate(el, '[data-transfer]', (r) => openTransfer(Number(r.dataset.transfer))); }
 
@@ -322,7 +347,7 @@ views.home = async (el, actions) => {
           </div></div>`;
       cleanup = volumeChart(el.querySelector('.chart-wrap'), eurDays);
     }
-    $('h-vol').textContent = fmt(s.volume_24h.EUR ?? 0);
+    $('h-vol').innerHTML = money(s.volume_24h.EUR ?? 0);
     $('h-vol-sub').innerHTML = `${s.posted_24h} transfers posted${s.volume_24h.USD ? `, plus ${fmt(s.volume_24h.USD, 'USD')}` : ''} · ${fmt(vol14)} over 14 days${s.tests_24h ? ` · <a href="#/transfers" id="show-tests">${s.tests_24h} stress-test transfers</a> left out` : ''}`;
     const st = $('show-tests'); if (st) st.onclick = () => { tx.tests = true; };
     $('m-rate').textContent = `${rate.toFixed(1)}%`;
@@ -356,7 +381,7 @@ views.transfers = async (el, actions) => {
     <div class="field" style="flex:1 1 240px"><svg class="icon sm" aria-hidden="true"><use href="#i-search"/></svg><input type="search" name="q" aria-label="Search by description or idempotency key" placeholder="Search description or key" value="${esc(tx.q)}"></div>
     <select name="account_id" aria-label="Account" style="flex:0 1 260px"><option value="">All accounts</option>${S.accounts.map((a) => `<option value="${a.id}" ${String(a.id) === String(tx.account_id) ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}</select>
     <label class="check"><input type="checkbox" name="tests" ${tx.tests ? 'checked' : ''}> Show stress tests</label></form>
-    <div id="list">${skeleton(8).replace('class="panel"', 'class=""')}</div></section>`;
+    <div id="list">${skeletonRows(8)}</div></section>`;
   let t;
   const reload = () => { tx.before = 0; tx.stack = []; load(); };
   $('f').oninput = () => { clearTimeout(t); t = setTimeout(() => { tx.q = $('f').q.value; tx.account_id = $('f').account_id.value; tx.tests = $('f').tests.checked; reload(); }, 250); };

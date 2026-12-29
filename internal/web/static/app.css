@@ -302,5 +302,29 @@ dialog h2 { font-size: 19px; margin-bottom: 16px; }
   table.stack-sm tr:has(.party) td.c-meta { padding-left: 42px !important; }
   table.stack-sm td.c-hide { display: none; }
   table.stack-sm td.empty-cell { grid-column: 1 / -1; }
+  table.stack-sm tr.day-row { display: block; padding: 14px 16px 8px; background: var(--surface-2); }
+  table.stack-sm tr.day-row th { display: block; padding: 0 !important; border: 0 !important; background: transparent; }
   .drawer-body { padding: 18px 18px 28px; }
+}
+
+/* money: cents a step smaller, like a bank statement */
+.money .cents { font-size: .72em; font-weight: inherit; vertical-align: .32em; margin-left: .5px; letter-spacing: 0; }
+.figure.big .money .cents { font-size: .55em; vertical-align: .62em; color: var(--muted); }
+/* transfers grouped by day */
+table.grouped tr.day-row th { background: transparent; text-transform: none; letter-spacing: 0; font-size: 13px; color: var(--ink); padding-top: 18px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+table.grouped tbody:first-of-type tr.day-row th { padding-top: 12px; }
+table.grouped tr.day-row .d { font-weight: 600; }
+table.grouped tr.day-row .d-sum { float: right; font-weight: 400; color: var(--muted); font-variant-numeric: tabular-nums; }
+/* loading rows shaped like the table */
+.sk-table { padding: 6px 0; }
+.sk-row { display: grid; grid-template-columns: 32px minmax(0, 1fr) 84px 90px; gap: 14px; align-items: center; padding: 13px 20px; border-bottom: 1px solid #efece4; }
+.sk-row .sk { height: 12px; }
+.sk-row .sk-av { width: 32px; height: 32px; border-radius: 50%; }
+.sk-lines { display: grid; gap: 7px; }
+.sk-row .sk-pill { height: 22px; border-radius: 999px; }
+.sk-row .sk-amt { height: 14px; justify-self: end; width: 70px; }
+@media (max-width: 720px) {
+  .sk-row { grid-template-columns: 32px minmax(0, 1fr) 70px; padding: 12px 16px; }
+  .sk-row .sk-pill { display: none; }
+  table.grouped tr.day-row .d-sum { float: none; display: block; margin-top: 2px; }
 }
