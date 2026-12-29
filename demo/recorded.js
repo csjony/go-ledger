@@ -55,7 +55,7 @@
       if (hit) return new Response(hit.body, { status: hit.status, headers: { 'content-type': hit.type } });
       // A sign-in left over from an earlier visit (or the live server) isn't one the recording knows: answer as the
       // server does for a session that has ended, so the app quietly returns to its start.
-      if (who && Object.keys(answers).some((k) => k.split('#')[0].split('?')[0] === url.pathname)) {
+      if (who && !Object.keys(answers).some((k) => k.endsWith(who)) && Object.keys(answers).some((k) => k.split('#')[0].split('?')[0] === url.pathname)) {
         const m = 'That session isn\'t in the recorded copy; sign in again.';
         return json(401, { error: m, message: m, detail: m, title: m });
       }
