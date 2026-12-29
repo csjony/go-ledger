@@ -3,6 +3,8 @@
 // would change data explains that it needs the live server and offers the link.
 (() => {
   const here = document.currentScript;
+  // Lets the app word things for a copy (no "live" feed, no uptime) where it wants to.
+  document.documentElement.dataset.recorded = '1';
   const live = here?.dataset.live || '';
   const label = here?.dataset.label || 'the live app';
   const data = fetch(new URL('recorded.json', here.src).href).then((r) => r.json());

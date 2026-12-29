@@ -1,3 +1,6 @@
+// True in the recorded copy on GitHub Pages, which plays back answers instead of polling the server.
+const RECORDED = document.documentElement.dataset.recorded === '1';
+const uptime = (sec) => { const m = Math.floor(sec / 60); return m < 1 ? 'under a minute' : m < 120 ? `${m} min` : m < 2880 ? `${Math.floor(m / 60)} h` : `${Math.floor(m / 1440)} days`; };
 // The ledger's operator console. Plain JavaScript on top of the JSON API, no build step.
 const $ = (id) => document.getElementById(id);
 const S = { accounts: [], customers: [], eventTypes: [], demo: false, sandbox: '' };
@@ -338,7 +341,7 @@ views.home = async (el, actions) => {
             <div class="metric"><div class="eyebrow">API latency, p95</div><span class="figure" id="m-lat"></span><div class="meter" aria-hidden="true" title="Out of 250 ms"><i id="m-lat-bar"></i></div><p id="m-lat-sub"></p></div>
           </div></section>
         <div class="grid cols-main mt">
-          <section class="panel" aria-labelledby="feed-h"><div class="panel-head"><h2 id="feed-h"><span class="status ok" style="border:0;padding:0;color:var(--ink)"><span class="dot"></span></span>Live transfers</h2><a href="#/transfers" class="small">See all transfers</a></div>
+          <section class="panel" aria-labelledby="feed-h"><div class="panel-head"><h2 id="feed-h">${RECORDED ? 'Latest transfers' : '<span class="status ok" style="border:0;padding:0;color:var(--ink)"><span class="dot"></span></span>Live transfers'}</h2><a href="#/transfers" class="small">See all transfers</a></div>
             <ul class="feed" id="feed" style="margin-top:14px"></ul></section>
           <div class="stack">
             <section class="panel" aria-labelledby="books-h"><div class="panel-head"><h2 id="books-h">${icon('shield-check')}Books</h2><span class="note">checked on every refresh</span></div><div class="panel-body"><ul class="checks" id="checks"></ul><dl class="kvs" style="margin-top:16px"><dt>Refunds, last 7 days</dt><dd id="k-ref"></dd></dl><p class="muted small" id="k-dec" style="margin:8px 0 0"></p></div></section>
@@ -363,7 +366,7 @@ views.home = async (el, actions) => {
     $('k-ref').textContent = s.reversed_7d;
     $('k-dec').textContent = `Declines in the last 7 days: ${declines}.`;
     $('hooks').innerHTML = endpoints.map((e) => { const tot = e.succeeded_24h + e.failed_24h + e.pending || 1; return `<div class="hook-row"><div class="line"><b style="font-weight:500">${esc(e.description || 'Endpoint')}</b><span class="small ${e.failed_24h > e.succeeded_24h ? 'neg' : 'muted'}">${e.succeeded_24h} ok · ${e.failed_24h} failed</span></div><div class="split" style="margin-top:8px" aria-hidden="true"><i style="width:${(e.succeeded_24h / tot) * 100}%;background:var(--green)"></i><i style="width:${(e.failed_24h / tot) * 100}%;background:var(--red)"></i><i style="width:${(e.pending / tot) * 100}%;background:#d08a19"></i></div></div>`; }).join('') || '<p class="muted small" style="margin:0">No endpoints yet.</p>';
-    $('svc').innerHTML = `<dt>Uptime</dt><dd>${Math.floor(rt.uptime_seconds / 60)} min</dd><dt>Latency p50 / p95 / p99</dt><dd>${rt.p50_ms} / ${rt.p95_ms} / ${rt.p99_ms} ms</dd><dt>Server errors (5xx)</dt><dd>${rt.errors_5xx}</dd><dt>Webhook attempts</dt><dd>${rt.webhooks.succeeded ?? 0} ok · ${rt.webhooks.failed_attempt ?? 0} failed</dd>`;
+    $('svc').innerHTML = `<dt>Uptime</dt><dd>${uptime(rt.uptime_seconds)}</dd><dt>Latency p50 / p95 / p99</dt><dd>${rt.p50_ms} / ${rt.p95_ms} / ${rt.p99_ms} ms</dd><dt>Server errors (5xx)</dt><dd>${rt.errors_5xx}</dd><dt>Webhook attempts</dt><dd>${rt.webhooks.succeeded ?? 0} ok · ${rt.webhooks.failed_attempt ?? 0} failed</dd>`;
     bindTransfers($('feed'));
     setBooks(s.books_balance);
   };
