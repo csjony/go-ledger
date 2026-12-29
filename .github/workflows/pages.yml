@@ -54,7 +54,7 @@ jobs:
           # The console itself, playing back the recording: opens at once, without waking the server.
           cp -r internal/web/static/* demo/recorded.js site/app/
           python3 .github/scripts/inject.py site/app/index.html "$LIVE_URL" "the live console" \
-            --banner "#demo-banner" "Recorded copy of the live console, with made-up customers and money. Browse freely; changes need the live server."
+            --banner "#demo-banner" "Ledger moves money between accounts and keeps the books balanced. This recorded copy uses made-up customers; changes need the live server."
           if [ -n "$LIVE_URL" ]; then printf '{"url":"%s"}\n' "$LIVE_URL" > site/live.json; fi
           cd site
           touch .nojekyll
