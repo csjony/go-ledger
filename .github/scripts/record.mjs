@@ -40,7 +40,7 @@ const settle = () => page.waitForLoadState('networkidle').catch(() => {}).then((
 // A plan is one visit or several ("sessions"), for example one per demo person.
 for (const visit of plan.sessions ?? [plan]) {
   await page.goto(base); await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); }); await settle();
-  await page.goto(base); await settle();
+  await page.goto(visit.url ? new URL(visit.url, base).href : base); await settle();
   for (const st of visit.start ?? []) { await page.locator(st.click).first().click(); await settle(); }
   for (const p of visit.pages) {
     await page.goto(new URL(p.url, base).href); await settle();
