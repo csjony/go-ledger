@@ -2,11 +2,14 @@
 app's own scripts and, where the app links its files from the server root, makes those links
 relative so they work under the GitHub Pages path.
 
-Usage: python inject.py <index.html> <live-url> <label> [--banner SELECTOR TEXT] [--strip PREFIX ...]
+Usage: python inject.py <index.html> <live-url> <label>
+       [--banner SELECTOR TEXT] [--strip PREFIX ...]
 """
 
+import hashlib
 import html
 import sys
+import time
 from pathlib import Path
 
 args = sys.argv[1:]
@@ -24,16 +27,25 @@ while rest:
 for f in [index, *index.parent.rglob("*.css")]:
     text = f.read_text()
     for prefix in strip:
-        text = text.replace(f'"{prefix}', '"').replace(f"'{prefix}", "'").replace(f"url({prefix}", "url(")
+        text = text.replace(f'"{prefix}', '"').replace(f"'{prefix}", "'")
+        text = text.replace(f"url({prefix}", "url(")
     f.write_text(text)
 
 # A version on the script's address, so a browser that cached an older copy of it loads the new one.
-import hashlib, time
 shim = index.parent / "recorded.js"
-ver = hashlib.sha256(shim.read_bytes()).hexdigest()[:8] if shim.exists() else str(int(time.time()))
-attrs = f'src="recorded.js?v={ver}" data-live="{html.escape(live)}" data-label="{html.escape(label)}"'
+if shim.exists():
+    ver = hashlib.sha256(shim.read_bytes()).hexdigest()[:8]
+else:
+    ver = str(int(time.time()))
+attrs = (
+    f'src="recorded.js?v={ver}" data-live="{html.escape(live)}" '
+    f'data-label="{html.escape(label)}"'
+)
 if banner:
-    attrs += f' data-banner="{html.escape(banner[0])}" data-banner-text="{html.escape(banner[1])}"'
+    attrs += (
+        f' data-banner="{html.escape(banner[0])}"'
+        f' data-banner-text="{html.escape(banner[1])}"'
+    )
 text = index.read_text()
 at = text.index("<script")
 index.write_text(text[:at] + f"<script {attrs}></script>\n" + text[at:])
