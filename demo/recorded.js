@@ -67,6 +67,16 @@
   // A small, closable label so nobody mistakes the copy for the live server.
   // The app's own demo banner may describe the live server (live traffic, resets); say what this copy is instead.
   const bannerSel = here?.dataset.banner, bannerText = here?.dataset.bannerText;
+  // A link to a page of the server that this copy doesn't have (API docs, a health page) opens it on the live server.
+  const home = new URL('./', location.href).pathname;
+  addEventListener('click', (e) => {
+    const a = e.target instanceof Element && e.target.closest('a[href]');
+    if (!a || !live || a.target === '_blank') return;
+    const to = new URL(a.getAttribute('href'), location.href);
+    if (to.origin !== location.origin || to.pathname.startsWith(home)) return;
+    e.preventDefault();
+    window.open(new URL(to.pathname.slice(1) + to.search, live).href, '_blank', 'noopener');
+  }, true);
   addEventListener('DOMContentLoaded', () => {
     const b = bannerSel && bannerText && document.querySelector(bannerSel);
     if (!b) return;
