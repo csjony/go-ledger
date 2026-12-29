@@ -16,7 +16,9 @@ const answers = {};
 const browser = await chromium.launch();
 const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
 const page = await ctx.newPage();
-page.on('response', async (res) => {
+const pending = [];
+page.on('response', (res) => pending.push(take(res)));
+async function take(res) {
   const req = res.request();
   const u = new URL(req.url());
   if (u.origin !== origin || !['fetch', 'xhr'].includes(req.resourceType())) return;
@@ -27,9 +29,11 @@ page.on('response', async (res) => {
     const body = await res.text();
     // Answers differ per signed-in person, so the key carries a short hash of the Authorization header.
     const auth = req.headers()['authorization'];
-    answers[(m === 'GET' ? '' : `${m} `) + u.pathname + u.search + (auth ? `#${hash(auth)}` : '')] = { status: res.status(), type: res.headers()['content-type'] ?? 'application/json', body };
+    // A POST's answer depends on what was sent (which demo person signs in), so its key carries the body's hash too.
+    const sent = m === 'GET' ? '' : `~${hash(req.postData() ?? '')}`;
+    answers[(m === 'GET' ? '' : `${m} `) + u.pathname + u.search + sent + (auth ? `#${hash(auth)}` : '')] = { status: res.status(), type: res.headers()['content-type'] ?? 'application/json', body };
   } catch { /* a response the page dropped */ }
-});
+}
 // The same small string hash as demo/recorded.js (djb2), so playback finds each person's answers.
 const hash = (t) => { let h = 5381; for (let i = 0; i < t.length; i++) h = ((h << 5) + h + t.charCodeAt(i)) >>> 0; return h.toString(36); };
 const settle = () => page.waitForLoadState('networkidle').catch(() => {}).then(() => page.waitForTimeout(400));
@@ -51,6 +55,9 @@ for (const visit of plan.sessions ?? [plan]) {
     if (p.after) { await page.locator(p.after).first().click({ timeout: 3000 }).catch(() => {}); await settle(); }
   }
 }
+// Let the last page's answers finish arriving before saving.
+await page.waitForTimeout(1500);
+await Promise.allSettled(pending);
 writeFileSync(out, JSON.stringify({ recorded_at: new Date().toISOString(), answers }));
 console.log(`Recorded ${Object.keys(answers).length} answers -> ${out}`);
 await browser.close();
