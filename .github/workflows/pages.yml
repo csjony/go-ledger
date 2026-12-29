@@ -53,7 +53,8 @@ jobs:
           cp -r demo/index.html demo/demo.css demo/fonts site/
           # The console itself, playing back the recording: opens at once, without waking the server.
           cp -r internal/web/static/* demo/recorded.js site/app/
-          sed -i "0,/<script/s##<script src=\"recorded.js\" data-live=\"${LIVE_URL}\" data-label=\"the live console\" data-banner=\"\#demo-banner\" data-banner-text=\"Recorded copy of the live console: the customers and money are made up, and it was recorded from the real server when this page was built. Browsing works here; changes need the live server.\"></script>\n<script#" site/app/index.html
+          python3 .github/scripts/inject.py site/app/index.html "$LIVE_URL" "the live console" \
+            --banner "#demo-banner" "Recorded copy of the live console: the customers and money are made up, and it was recorded from the real server when this page was built. Browsing works here; changes need the live server."
           if [ -n "$LIVE_URL" ]; then printf '{"url":"%s"}\n' "$LIVE_URL" > site/live.json; fi
           cd site
           touch .nojekyll
