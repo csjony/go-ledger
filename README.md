@@ -4,8 +4,10 @@
 
 **A payments ledger in Go and PostgreSQL: exactly-once transfers, refunds, signed webhooks, bank reconciliation and an operator console.**
 
-<p><a href="https://ledger-demo-hk31.onrender.com/"><img alt="Live console" src="https://img.shields.io/badge/Live%20console-open-0f766e?style=for-the-badge"></a>
-<a href="https://csjony.github.io/go-ledger/"><img alt="Demo site" src="https://img.shields.io/badge/Demo%20site-see%20it%20run-1e293b?style=for-the-badge"></a></p>
+<p><a href="https://csjony.github.io/go-ledger/app/"><img alt="Open the console" src="https://img.shields.io/badge/Console-open%20now-0f766e?style=for-the-badge"></a>
+<a href="https://ledger-demo-hk31.onrender.com/"><img alt="Live server" src="https://img.shields.io/badge/Live%20server-may%20take%20a%20minute%20to%20wake-1e293b?style=for-the-badge"></a></p>
+
+<sub>The console link opens at once with data recorded from the real server in CI. The live server takes transfers too; it sleeps when idle, so its first visit can take up to a minute.</sub>
 
 <p><a href="https://github.com/csjony/go-ledger/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/csjony/go-ledger/actions/workflows/ci.yml/badge.svg"></a>
 <a href="https://github.com/csjony/go-ledger/actions/workflows/pages.yml"><img alt="Demo site build" src="https://github.com/csjony/go-ledger/actions/workflows/pages.yml/badge.svg"></a><br>

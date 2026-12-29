@@ -328,3 +328,4 @@ table.grouped tr.day-row .d-sum { float: right; font-weight: 400; color: var(--m
   .sk-row .sk-pill { display: none; }
   table.grouped tr.day-row .d-sum { float: none; display: block; margin-top: 2px; }
 }
+main[tabindex="-1"]:focus, main[tabindex="-1"]:focus-visible { outline: none; }
