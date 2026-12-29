@@ -3,6 +3,18 @@
 // would change data explains that it needs the live server and offers the link.
 (() => {
   const here = document.currentScript;
+  // The answers were recorded at one moment; run the page's clock from that moment, so times the app
+  // works out itself ("happening now", "on now", "office time") agree with the recorded data.
+  const at = Date.parse(here?.dataset.at || '');
+  if (at) {
+    const RealDate = Date;
+    const off = at - RealDate.now();
+    class CopyDate extends RealDate {
+      constructor(...a) { if (a.length) super(...a); else super(RealDate.now() + off); }
+      static now() { return RealDate.now() + off; }
+    }
+    window.Date = CopyDate;
+  }
   // Lets the app word things for a copy (no "live" feed, no uptime) where it wants to.
   document.documentElement.dataset.recorded = '1';
   const live = here?.dataset.live || '';
