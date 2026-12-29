@@ -166,7 +166,7 @@ make test     # go test -race -p 1 ./... against a real PostgreSQL
 make lint     # gofmt and go vet
 ```
 
-18 tests cover posting and balances, declines and their replays, frozen accounts, refunds (once, only posted, not a refund of a refund), validation, idempotent retries and conflicts, 100 concurrent transfers in both directions, 20 identical retries at once, webhook signing, retries, giving up and the internal-address guard, reconciliation, the metrics histogram, the HTTP layer and the demo data. CI runs them with the race detector against a PostgreSQL service, and builds the Docker image; another workflow drives the console with Playwright for the screenshots.
+18 tests cover posting and balances, declines and their replays, frozen accounts, refunds (once, only posted, not a refund of a refund), validation, idempotent retries and conflicts, 100 concurrent transfers in both directions, 20 identical retries at once, webhook signing, retries, giving up and the internal-address guard, reconciliation, the metrics histogram, the HTTP layer and the demo data. CI runs them with the race detector against a PostgreSQL service, and builds the Docker image; another workflow drives the console with Playwright for the screenshots, and checks every view with axe for accessibility at desktop and phone width.
 
 ## What I'd add next
 

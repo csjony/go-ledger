@@ -5,58 +5,91 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>go-ledger: a payments ledger with an operator console</title>
 <meta name="description" content="A payments ledger in Go and PostgreSQL: exactly-once transfers, declines, refunds, signed webhooks with retries, reconciliation and Prometheus metrics.">
+<meta name="theme-color" content="#101418">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230d6b4e'/%3E%3Cpath d='M9 11h14M9 16h14M9 21h9' stroke='white' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="preload" href="fonts/ibm-plex-sans-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="demo.css">
-<style>
-  .points { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 14px; margin: 24px 0 4px; padding: 0; list-style: none; }
-  .points li { background: #fff; border: 1px solid #e5e7eb; border-radius: 12px; padding: 14px 16px; font-size: 14px; color: #4b5563; }
-  .points b { display: block; color: #111827; margin-bottom: 3px; }
-  .shots { grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); }
-  .shots img { border-radius: 10px; aspect-ratio: 16 / 10; object-fit: cover; object-position: top left; }
-  .shots figure.wide { grid-column: 1 / -1; }
-  .shots figure.wide img { aspect-ratio: auto; }
-  .shots a { display: block; }
-  .shots a:hover img { border-color: #2563eb; }
-</style>
 </head>
 <body>
+<svg xmlns="http://www.w3.org/2000/svg" style="display:none"><!-- Lucide icons, ISC licence, lucide.dev --><symbol id="i-layout-dashboard" viewBox="0 0 24 24"><rect width="7" height="9" x="3" y="3" rx="1" /><rect width="7" height="5" x="14" y="3" rx="1" /><rect width="7" height="9" x="14" y="12" rx="1" /><rect width="7" height="5" x="3" y="16" rx="1" /></symbol><symbol id="i-arrow-left-right" viewBox="0 0 24 24"><path d="M8 3 4 7l4 4" /><path d="M4 7h16" /><path d="m16 21 4-4-4-4" /><path d="M20 17H4" /></symbol><symbol id="i-users" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /><path d="M16 3.128a4 4 0 0 1 0 7.744" /><path d="M22 21v-2a4 4 0 0 0-3-3.87" /><circle cx="9" cy="7" r="4" /></symbol><symbol id="i-wallet" viewBox="0 0 24 24"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1" /><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4" /></symbol><symbol id="i-webhook" viewBox="0 0 24 24"><path d="M18 16.98h-5.99c-1.1 0-1.95.94-2.48 1.9A4 4 0 0 1 2 17c.01-.7.2-1.4.57-2" /><path d="m6 17 3.13-5.78c.53-.97.1-2.18-.5-3.1a4 4 0 1 1 6.89-4.06" /><path d="m12 6 3.13 5.73C15.66 12.7 16.9 13 18 13a4 4 0 0 1 0 8" /></symbol><symbol id="i-scale" viewBox="0 0 24 24"><path d="M12 3v18" /><path d="m19 8 3 8a5 5 0 0 1-6 0zV7" /><path d="M3 7h1a17 17 0 0 0 8-2 17 17 0 0 0 8 2h1" /><path d="m5 8 3 8a5 5 0 0 1-6 0zV7" /><path d="M7 21h10" /></symbol><symbol id="i-activity" viewBox="0 0 24 24"><path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2" /></symbol><symbol id="i-terminal" viewBox="0 0 24 24"><path d="M12 19h8" /><path d="m4 17 6-6-6-6" /></symbol><symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14" /><path d="M12 5v14" /></symbol><symbol id="i-search" viewBox="0 0 24 24"><path d="m21 21-4.34-4.34" /><circle cx="11" cy="11" r="8" /></symbol><symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18" /><path d="m6 6 12 12" /></symbol><symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5" /></symbol><symbol id="i-circle-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" /><path d="m16 9-5.5 5.5L8 12" /></symbol><symbol id="i-circle-x" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" /><path d="m15 9-6 6" /><path d="m9 9 6 6" /></symbol><symbol id="i-undo-2" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5" /><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5 5.5 5.5 0 0 1-5.5 5.5H11" /></symbol><symbol id="i-snowflake" viewBox="0 0 24 24"><path d="m10 20-1.25-2.5L6 18" /><path d="M10 4 8.75 6.5 6 6" /><path d="m14 20 1.25-2.5L18 18" /><path d="m14 4 1.25 2.5L18 6" /><path d="m17 21-3-6h-4" /><path d="m17 3-3 6 1.5 3" /><path d="M2 12h6.5L10 9" /><path d="m20 10-1.5 2 1.5 2" /><path d="M22 12h-6.5L14 15" /><path d="m4 10 1.5 2L4 14" /><path d="m7 21 3-6-1.5-3" /><path d="m7 3 3 6h4" /></symbol><symbol id="i-refresh-cw" viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" /><path d="M21 3v5h-5" /><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" /><path d="M8 16H3v5" /></symbol><symbol id="i-arrow-right" viewBox="0 0 24 24"><path d="M5 12h14" /><path d="m12 5 7 7-7 7" /></symbol><symbol id="i-chevron-left" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6" /></symbol><symbol id="i-chevron-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6" /></symbol><symbol id="i-file-up" viewBox="0 0 24 24"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z" /><path d="M14 2v5a1 1 0 0 0 1 1h5" /><path d="M12 12v6" /><path d="m15 15-3-3-3 3" /></symbol><symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" /><path d="M12 6v6l4 2" /></symbol><symbol id="i-triangle-alert" viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3" /><path d="M12 9v4" /><path d="M12 17h.01" /></symbol><symbol id="i-shield-check" viewBox="0 0 24 24"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" /><path d="m9 12 2 2 4-4" /></symbol><symbol id="i-external-link" viewBox="0 0 24 24"><path d="M15 3h6v6" /><path d="M10 14 21 3" /><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" /></symbol><symbol id="i-inbox" viewBox="0 0 24 24"><polyline points="22 12 16 12 14 15 10 15 8 12 2 12" /><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11" /></symbol><symbol id="i-send" viewBox="0 0 24 24"><path d="M10.03 15.76a3 3 0 0 0-1.8-1.8l-5.71-2.08a1 1 0 0 1 .1-1.8l17-7a1 1 0 0 1 1.3 1.3l-7 17a1 1 0 0 1-1.86-.04z" /><path d="M20.7 3.3 9.34 14.66" /></symbol><symbol id="i-zap" viewBox="0 0 24 24"><path d="M15.914 4a1.5 1.5 0 0 0-2.474-1.561l-9 9A1.5 1.5 0 0 0 5.5 14h4.002a.5.5 0 0 1 .471.666L8.086 20a1.5 1.5 0 0 0 2.475 1.56l9-9A1.5 1.5 0 0 0 18.5 10h-3.997a.5.5 0 0 1-.472-.667z" /></symbol><symbol id="i-trash-2" viewBox="0 0 24 24"><path d="M10 11v6" /><path d="M14 11v6" /><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" /><path d="M3 6h18" /><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" /></symbol><symbol id="i-pause" viewBox="0 0 24 24"><rect x="14" y="3" width="5" height="18" rx="1" /><rect x="5" y="3" width="5" height="18" rx="1" /></symbol><symbol id="i-play" viewBox="0 0 24 24"><path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z" /></symbol><symbol id="i-copy" viewBox="0 0 24 24"><rect width="14" height="14" x="8" y="8" rx="2" ry="2" /><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" /></symbol></svg>
 <header class="top"><div class="wrap">
-  <a class="brand" href="./">go-ledger <small>payments ledger</small></a>
-  <nav><a href="https://github.com/csjony/go-ledger">Source on GitHub</a></nav>
+  <a class="brand" href="./"><span class="mark"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M9 11h14M9 16h14M9 21h9"/></svg></span>go-ledger</a>
+  <nav aria-label="Page"><a class="hide-sm" href="#tour">Tour</a><a class="hide-sm" href="#built">How it's built</a><a href="https://github.com/csjony/go-ledger">Source on GitHub</a></nav>
 </div></header>
-<main class="wrap">
+<main>
   <section class="hero">
-    <h1>Money moves once. Everyone hears about it.</h1>
-    <p>A payments ledger in Go and PostgreSQL with an operator console: double-entry transfers that are safe to retry, recorded declines, one-time refunds, signed webhooks with retries, bank reconciliation and Prometheus metrics.</p>
-    <p id="live" style="margin-top:18px" hidden><a id="live-link" href="#"><button class="primary" type="button">Open the live console</button></a>
-      <span class="muted" style="font-size:13px;margin-left:8px">Two weeks of made-up payments between 12 customers, plus live traffic. The free server sleeps when idle, so the first visit can take about a minute.</span></p>
-    <div class="chips"><span class="chip">Go 1.27</span><span class="chip">PostgreSQL</span><span class="chip">pgx</span><span class="chip">net/http</span><span class="chip">log/slog</span><span class="chip">Prometheus</span><span class="chip">Docker</span><span class="chip">Playwright</span></div>
-    <ul class="points">
-      <li><b>Exactly once</b>Idempotency keys, row locks in a fixed order, and a check that the books balance.</li>
-      <li><b>Outbox webhooks</b>Written with the transfer, signed with HMAC, retried five times with backoff.</li>
-      <li><b>Reconciliation</b>A bank CSV matched to transfers: fees, items in transit and amount differences.</li>
-      <li><b>Observable</b>Prometheus metrics and p95 latency from the service's own histogram.</li>
-    </ul>
-  </section>
-  <section>
-    <h2>Inside the console</h2>
-    <p class="muted" style="margin-top:-6px">Captured by CI from the real server on every push. Click any picture for full size.</p>
-    <div class="shots">
-      <figure class="wide"><a href="shots/home.png" title="Open full size"><img src="shots/home.png" alt="The console's home page" loading="lazy"></a><figcaption>Volume, approval rate, webhook delivery, latency, a live feed and the books check</figcaption></figure>
-      <figure><a href="shots/webhooks.png" title="Open full size"><img src="shots/webhooks.png" alt="Webhook endpoints and deliveries" loading="lazy"></a><figcaption>Webhook endpoints, deliveries with the next retry, and what the sandbox receiver got, signature checked</figcaption></figure>
-      <figure><a href="shots/delivery.png" title="Open full size"><img src="shots/delivery.png" alt="One delivery with its attempts and payload" loading="lazy"></a><figcaption>A delivery to an endpoint that's down: each attempt, the backoff, and the signed payload</figcaption></figure>
-      <figure><a href="shots/reconcile.png" title="Open full size"><img src="shots/reconcile.png" alt="A reconciliation report" loading="lazy"></a><figcaption>Reconciling the bank's statement: a fee, a payout in transit and one amount off by a euro</figcaption></figure>
-      <figure><a href="shots/transfer.png" title="Open full size"><img src="shots/transfer.png" alt="A refunded transfer with entries and events" loading="lazy"></a><figcaption>A refunded transfer: its debit and credit, its events, and the link to the refund</figcaption></figure>
-      <figure><a href="shots/idempotency.png" title="Open full size"><img src="shots/idempotency.png" alt="Sending the same request twice" loading="lazy"></a><figcaption>The same request sent twice: the second answer is a replay, and no money moves twice</figcaption></figure>
-      <figure><a href="shots/transfers.png" title="Open full size"><img src="shots/transfers.png" alt="Transfers" loading="lazy"></a><figcaption>Transfers with posted, declined, refund and refunded states</figcaption></figure>
-      <figure><a href="shots/customer.png" title="Open full size"><img src="shots/customer.png" alt="A customer with a frozen account" loading="lazy"></a><figcaption>A customer whose wallet compliance froze: the payment was declined</figcaption></figure>
-      <figure><a href="shots/developers.png" title="Open full size"><img src="shots/developers.png" alt="Stress test and metrics" loading="lazy"></a><figcaption>40 transfers at once, the books check and the live Prometheus metrics</figcaption></figure>
+    <div class="wrap">
+      <div class="eyebrow">Payments ledger · Go and PostgreSQL</div>
+      <h1>Money moves once, the books always balance, and every system hears about it.</h1>
+      <p class="lead">A double-entry payments ledger with an operator console: transfers that are safe to retry, recorded declines, one-time refunds, signed webhooks with retries, bank reconciliation and Prometheus metrics.</p>
+      <div class="cta">
+        <a class="btn primary" id="live-link" href="#tour" hidden><svg class="icon" aria-hidden="true"><use href="#i-external-link"/></svg>Open the live console</a>
+        <a class="btn line" href="#tour">See the tour</a>
+        <small id="live-note" hidden>Two weeks of made-up payments between 12 customers, plus a little live traffic. The free server sleeps when idle, so the first visit can take about a minute.</small>
+      </div>
+      <div class="frame" aria-hidden="false"><div class="dots" aria-hidden="true"><i></i><i></i><i></i></div>
+        <a href="shots/home.png" title="Open the full page"><img src="shots/overview.png" alt="The console's overview: posted volume per day with declines, approval rate, webhook delivery, API latency, a live feed of transfers and the books check" width="1440" height="940"></a></div>
     </div>
   </section>
+  <div class="wrap">
+    <div class="facts">
+      <div><svg class="icon" aria-hidden="true"><use href="#i-shield-check"/></svg><b>Exactly once</b><span>Idempotency keys and ordered row locks: no double charges, no deadlocks.</span></div>
+      <div><svg class="icon" aria-hidden="true"><use href="#i-scale"/></svg><b>Always balanced</b><span>Double entry, checked on every refresh and by <code>/healthz?deep=1</code>.</span></div>
+      <div><svg class="icon" aria-hidden="true"><use href="#i-webhook"/></svg><b>Outbox webhooks</b><span>Signed with HMAC, retried five times, never sent for money that didn't move.</span></div>
+      <div><svg class="icon" aria-hidden="true"><use href="#i-activity"/></svg><b>Observable</b><span>Prometheus metrics, p95 latency and structured logs with <code>slog</code>.</span></div>
+    </div>
+
+    <section class="block" id="tour">
+      <h2>A tour of the console</h2>
+      <p class="sub">CI starts the real server with PostgreSQL on every push, drives the console with Playwright and saves these pictures. Click any picture for full size.</p>
+      <div class="tour">
+      <article class="step square">
+        <div class="text"><div class="num">01</div><h3>A retried request never moves money twice</h3><p>Every transfer needs an <code>Idempotency-Key</code>. Send the same request again, after a timeout or a double click, and the server returns the stored result with <code>Idempotent-Replayed: true</code>. The same key with a different body is refused with 409.</p><ul><li>Keys and the transfer are written in one database transaction</li><li>Row locks are taken in a fixed order, so two transfers in opposite directions can't deadlock</li><li>100 concurrent transfers and 20 identical retries at once are in the test suite</li></ul></div>
+        <a class="shot" href="shots/idempotency-detail.png" title="Open full size"><img src="shots/idempotency-detail.png" alt="A retried request never moves money twice" loading="lazy" width="656" height="616"></a>
+      </article>
+      <article class="step tall">
+        <div class="text"><div class="num">02</div><h3>Every transfer is a balanced double entry</h3><p>A transfer is a debit and a credit that sum to zero. A declined transfer is kept for the record but writes no entries. A refund is its own transfer that points back to the original, and it can happen once.</p><ul><li>Cached balances are checked against their entries on every refresh</li><li>Insufficient funds and frozen accounts are declined with HTTP 402</li><li>Refunds that the receiver can no longer cover are declined too</li></ul></div>
+        <a class="shot" href="shots/transfer-detail.png" title="Open full size"><img src="shots/transfer-detail.png" alt="Every transfer is a balanced double entry" loading="lazy" width="520" height="760"></a>
+      </article>
+      <article class="step tall">
+        <div class="text"><div class="num">03</div><h3>Webhooks are signed, retried and never early</h3><p>Events are written in the same transaction as the money (the outbox pattern), so a webhook never announces a transfer that rolled back. Each delivery is signed with HMAC-SHA256 and retried after 10 s, 30 s, 2, 10 and 30 minutes.</p><ul><li>The demo has one endpoint that is down on purpose, so you can watch the retries</li><li>The client refuses private and loopback addresses after DNS resolution</li><li>Any delivery can be sent again by hand</li></ul></div>
+        <a class="shot" href="shots/delivery-detail.png" title="Open full size"><img src="shots/delivery-detail.png" alt="Webhooks are signed, retried and never early" loading="lazy" width="520" height="760"></a>
+      </article>
+      <article class="step">
+        <div class="text"><div class="num">04</div><h3>A bank statement, matched line by line</h3><p>Paste a bank CSV and the ledger matches each line to a transfer by its reference. It reports matches, amounts that differ, lines only on the statement and transfers only in the ledger, with the difference in money.</p><ul><li>The sample statement has a bank fee, a payout in transit and one amount off by a euro</li><li>Each matched line links to its transfer</li></ul></div>
+        <a class="shot" href="shots/reconcile-view.png" title="Open full size"><img src="shots/reconcile-view.png" alt="A bank statement, matched line by line" loading="lazy" width="1440" height="940"></a>
+      </article>
+      </div>
+    </section>
+
+    <section class="block">
+      <div class="phone-row">
+        <div><div class="num" style="font-family:var(--mono);color:var(--green);font-size:14px">On a phone</div><h2 style="font-size:26px;margin:6px 0 10px;letter-spacing:-.015em">The same console, laid out for a small screen</h2>
+          <p style="color:var(--ink-2);margin:0 0 10px">Tables turn into readable rows, the chart redraws at the screen's width, and every row opens with a tap or the keyboard. Each view is checked with axe for accessibility.</p>
+          <a class="shot" href="shots/transfers.png" title="Open full size" style="margin-top:16px"><img src="shots/transfers.png" alt="Transfers with posted, declined and refund states" loading="lazy" width="1440" height="940"></a></div>
+        <div class="phone"><img src="shots/phone.png" alt="The overview on a phone" loading="lazy" width="390" height="844"></div>
+      </div>
+    </section>
+
+    <section class="block" id="built">
+      <h2>How it's built</h2>
+      <p class="sub">One Go binary with the console embedded, PostgreSQL for everything else.</p>
+      <div class="cols">
+        <div class="card"><h3>Server</h3><ul><li>Go 1.27, <code>net/http</code> routing, <code>pgx</code></li><li>SQL migrations embedded in the binary</li><li>A webhook worker and the demo traffic run in the same process</li></ul><div class="chips"><span>Go</span><span>PostgreSQL</span><span>pgx</span><span>slog</span></div></div>
+        <div class="card"><h3>Console</h3><ul><li>Plain JavaScript over the JSON API, no build step</li><li>Keyboard and screen-reader friendly, phone layout</li><li>IBM Plex type and Lucide icons, served locally</li></ul><div class="chips"><span>HTML</span><span>CSS</span><span>JavaScript</span></div></div>
+        <div class="card"><h3>Checks</h3><ul><li>18 tests against a real PostgreSQL, with the race detector</li><li>Docker image built in CI</li><li>Playwright drives the console for these pictures</li></ul><div class="chips"><span>go test -race</span><span>Docker</span><span>Playwright</span></div></div>
+      </div>
+      <h3 style="margin:32px 0 10px;font-size:18px">Run it yourself</h3>
+      <pre><code>git clone https://github.com/csjony/go-ledger && cd go-ledger
+LEDGER_DEMO=true docker compose up --build   # the console on http://localhost:8080
+make test                                    # go test -race -p 1 ./... against PostgreSQL</code></pre>
+    </section>
+  </div>
 </main>
-<footer class="wrap">go-ledger is a portfolio project by Md. Jamshedul Hoque, built with AI-assisted engineering.</footer>
+<footer><div class="wrap">go-ledger is a portfolio project by Md. Jamshedul Hoque, built with AI-assisted engineering. The customers and money in the demo are made up.</div></footer>
 <script>
   fetch('live.json').then((r) => r.ok ? r.json() : null).then((c) => {
-    if (c && c.url) { document.getElementById('live-link').href = c.url; document.getElementById('live').hidden = false; }
+    if (c && c.url) { const a = document.getElementById('live-link'); a.href = c.url; a.hidden = false; document.getElementById('live-note').hidden = false; }
   }).catch(() => {});
 </script>
 </body>

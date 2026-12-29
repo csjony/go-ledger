@@ -37,7 +37,7 @@ jobs:
           node-version: 22
       - name: Screenshots
         run: |
-          npm i --no-save playwright@1.63.0
+          npm i --no-save playwright@1.63.0 axe-core@4
           npx playwright install --with-deps chromium
           mkdir -p site/shots
           node .github/scripts/shots.mjs http://localhost:8000/ site/shots
@@ -46,7 +46,7 @@ jobs:
       - name: Publish to GitHub Pages
         if: github.ref == 'refs/heads/main'
         run: |
-          cp demo/index.html demo/demo.css site/
+          cp -r demo/index.html demo/demo.css demo/fonts site/
           if [ -n "$LIVE_URL" ]; then printf '{"url":"%s"}\n' "$LIVE_URL" > site/live.json; fi
           cd site
           touch .nojekyll
