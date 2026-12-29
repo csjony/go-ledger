@@ -1,10 +1,44 @@
-{ "pages": [
-  { "url": "#/home" },
-  { "url": "#/transfers", "click": "tr[data-transfer]", "max": 12 },
-  { "url": "#/customers", "click": "tr[data-c]", "max": 12 },
-  { "url": "#/accounts", "click": "tr.row", "max": 10 },
-  { "url": "#/events", "click": "tr.row", "max": 6 },
-  { "url": "#/webhooks", "click": "tr.row", "max": 6 },
-  { "url": "#/reconcile" },
-  { "url": "#/developers" }
-] }
+{
+ "pages": [
+  {
+   "url": "#/home"
+  },
+  {
+   "url": "#/transfers",
+   "click": "tr[data-transfer]",
+   "max": 12
+  },
+  {
+   "url": "#/customers",
+   "click": "tr[data-c]",
+   "max": 12
+  },
+  {
+   "url": "#/accounts",
+   "click": "tr.row",
+   "max": 10
+  },
+  {
+   "url": "#/events",
+   "click": "tr.row",
+   "max": 6
+  },
+  {
+   "url": "#/webhooks",
+   "click": "tr.row",
+   "max": 6
+  },
+  {
+   "url": "#/reconcile",
+   "click": "#r-sample",
+   "max": 1,
+   "then": "#r-go"
+  },
+  {
+   "url": "#/developers"
+  }
+ ],
+ "posts": [
+  "/reconciliations"
+ ]
+}

@@ -510,8 +510,8 @@ views.webhooks = async (el, actions) => {
           <td class="c-side small mono">${d.last_status_code ? `HTTP ${d.last_status_code}` : esc(d.last_error) || '–'}</td></tr>`).join('')}</tbody></table>` : empty('No deliveries yet', 'They appear as soon as money moves.')}</div></section>
       <section class="panel"><div class="panel-head"><h2>Sandbox receiver</h2><span class="note">what arrived</span></div><div class="panel-body">
         ${received.slice(0, 12).map((r) => `<div class="hook-row"><div class="line"><b class="mono small">${esc(r.event_type || '?')}</b><span class="badge ${r.status < 300 ? 'ok' : 'bad'}">${r.status}</span></div><div class="muted small">#${r.event_id} to /${esc(r.mode)} at ${clock(r.at)} · signature ${r.signature_valid ? 'valid' : 'invalid'}</div></div>`).join('') || empty('Nothing yet', 'Deliveries to the sandbox show up here.')}</div></section></div>`;
-    el.querySelectorAll('[data-toggle]').forEach((b) => { b.onclick = async () => { b.disabled = true; await call(`/webhooks/endpoints/${b.dataset.toggle}`, { method: 'PATCH', body: { active: b.dataset.to === 'true' } }); draw(); }; });
-    el.querySelectorAll('[data-del]').forEach((b) => { b.onclick = async () => { b.disabled = true; await call(`/webhooks/endpoints/${b.dataset.del}`, { method: 'DELETE' }); toast('Endpoint deleted'); draw(); }; });
+    el.querySelectorAll('[data-toggle]').forEach((b) => { b.onclick = async () => { b.disabled = true; const r = await call(`/webhooks/endpoints/${b.dataset.toggle}`, { method: 'PATCH', body: { active: b.dataset.to === 'true' } }); if (r.ok) draw(); else b.disabled = false; }; });
+    el.querySelectorAll('[data-del]').forEach((b) => { b.onclick = async () => { b.disabled = true; const r = await call(`/webhooks/endpoints/${b.dataset.del}`, { method: 'DELETE' }); if (r.ok) { toast('Endpoint deleted'); draw(); } else b.disabled = false; }; });
     activate(el, '[data-d]', (r) => openDelivery(Number(r.dataset.d)));
   };
   await draw();
@@ -543,7 +543,7 @@ views.reconcile = async (el) => {
       <li>${icon('check', 'ok')}<span>Amounts are compared from the account's side: money in is positive.</span></li>
       <li>${icon('check', 'ok')}<span>The sample comes from the bank account's last week, with a bank fee, a payout still in transit and one amount off by a euro.</span></li></ul></div></section></div>
     <div id="r-out" class="mt" aria-live="polite"></div>`;
-  $('r-sample').onclick = async () => { const r = await fetch(`/sandbox/statement.csv?account_id=${$('r-acc').value}`); $('r-csv').value = await r.text(); $('r-csv').focus(); };
+  $('r-sample').onclick = async () => { const r = await fetch(`/sandbox/statement.csv?account_id=${$('r-acc').value}`); if (!r.ok) return; $('r-csv').value = await r.text(); $('r-csv').focus(); };
   $('r-go').onclick = async () => {
     const r = await call(`/reconciliations?account_id=${$('r-acc').value}`, { method: 'POST', raw: $('r-csv').value });
     if (!r.ok) { $('r-out').innerHTML = `<div class="result bad">${icon('triangle-alert')}<div>${esc(r.data.error)}</div></div>`; return; }
