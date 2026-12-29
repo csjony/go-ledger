@@ -55,7 +55,10 @@
       return json(404, { error: 'not in the recording', message: 'This view is not in the recorded copy. Open the live app to see it.' });
     }
     const who = authOf(input, init);
-    const posted = answers[`${method} ${url.pathname}${url.search}${who}`] ?? answers[`${method} ${url.pathname}${url.search}`] ?? answers[`${method} ${url.pathname}`];
+    const body = init.body ?? '';
+    const sent = typeof body === 'string' ? `~${hash(body)}` : '';
+    const k = `${method} ${url.pathname}${url.search}`;
+    const posted = answers[k + sent + who] ?? answers[k + sent] ?? answers[k + who] ?? answers[k] ?? Object.entries(answers).find(([x]) => x.split('~')[0] === k)?.[1];
     if (posted) return new Response(posted.body, { status: posted.status, headers: { 'content-type': posted.type } });
     note('This is a recorded copy, so changes aren\'t saved here. The live server takes them; it can take up to a minute to wake if nobody has used it for a while.');
     return json(409, { error: 'recorded copy', message: 'This recorded copy only reads. Open the live app to make changes.' });
