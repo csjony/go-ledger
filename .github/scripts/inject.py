@@ -33,19 +33,14 @@ for f in [index, *index.parent.rglob("*.css")]:
 
 # A version on the script's address, so a browser that cached an older copy of it loads the new one.
 shim = index.parent / "recorded.js"
+ver = str(int(time.time()))
 if shim.exists():
     ver = hashlib.sha256(shim.read_bytes()).hexdigest()[:8]
-else:
-    ver = str(int(time.time()))
 attrs = (
-    f'src="recorded.js?v={ver}" data-live="{html.escape(live)}" '
-    f'data-label="{html.escape(label)}"'
+    f'src="recorded.js?v={ver}" data-live="{html.escape(live)}" data-label="{html.escape(label)}"'
 )
 if banner:
-    attrs += (
-        f' data-banner="{html.escape(banner[0])}"'
-        f' data-banner-text="{html.escape(banner[1])}"'
-    )
+    attrs += f' data-banner="{html.escape(banner[0])}" data-banner-text="{html.escape(banner[1])}"'
 text = index.read_text()
 at = text.index("<script")
 index.write_text(text[:at] + f"<script {attrs}></script>\n" + text[at:])
