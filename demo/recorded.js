@@ -114,6 +114,15 @@
     if (live) tag.append(Object.assign(document.createElement('a'), { href: live, target: '_blank', rel: 'noopener', textContent: 'Live server ↗' }));
     document.body.append(tag);
   }
+  // The app's own loading note warns that the free server may take a minute to wake. A copy needs no server,
+  // so that sentence is dropped wherever it appears while the page starts.
+  const quiet = (root) => {
+    const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    for (let n = w.nextNode(); n; n = w.nextNode()) if (/sleeps when nobody visits/.test(n.textContent)) n.textContent = '';
+  };
+  const qo = new MutationObserver((list) => list.forEach((m) => m.addedNodes.forEach((n) => n.nodeType === 1 && quiet(n))));
+  qo.observe(document.documentElement, { childList: true, subtree: true });
+  setTimeout(() => qo.disconnect(), 10000);
   const css = document.createElement('style');
   css.textContent = `#rec-tag{position:fixed;right:12px;bottom:12px;z-index:9999;display:flex;gap:10px;align-items:center;background:#111827;color:#f3f4f6;font:500 12.5px/1.4 system-ui,sans-serif;padding:7px 12px;border-radius:999px;box-shadow:0 4px 14px rgb(0 0 0 / .2)}#rec-tag a{color:#93c5fd}
 #rec-note{position:fixed;left:50%;bottom:58px;transform:translateX(-50%);z-index:10000;max-width:min(520px,calc(100vw - 24px));background:#fff;color:#111827;border:1px solid #d1d5db;border-radius:12px;padding:12px 14px;box-shadow:0 12px 30px rgb(0 0 0 / .18);font:14px/1.45 system-ui,sans-serif;display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center}#rec-note p{margin:0;flex:1 1 100%}#rec-note a{color:#1d4ed8;font-weight:600}#rec-note .rec-x{margin-left:auto;font:inherit;background:none;border:1px solid #d1d5db;border-radius:8px;padding:3px 10px;cursor:pointer}`;
