@@ -59,6 +59,7 @@ jobs:
           python3 .github/scripts/inject.py site/app/index.html "$LIVE_URL" "the live console" \
             --banner "#demo-banner" "Ledger moves money between accounts and keeps the books balanced. This recorded copy uses made-up customers; changes need the live server."
           if [ -n "$LIVE_URL" ]; then printf '{"url":"%s"}\n' "$LIVE_URL" > site/live.json; fi
+          node .github/scripts/copy-check.mjs site go-ledger
           cd site
           touch .nojekyll
           git init -q -b gh-pages

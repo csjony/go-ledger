@@ -44,7 +44,8 @@ for (const visit of plan.sessions ?? [plan]) {
   await page.goto(startUrl); await settle();
   for (const st of visit.start ?? []) { await page.locator(st.click).first().click(); await settle(); }
   for (const p of visit.pages) {
-    await page.goto(new URL(p.url, base).href); await settle();
+    const opened = await page.goto(new URL(p.url, base).href); await settle();
+    if (opened && opened.status() >= 400) throw new Error(`${p.url} answered ${opened.status()}, so it can't be recorded`);
     if (!p.click) continue;
     const n = p.repeat ? (p.max ?? 5) : Math.min(p.max ?? 5, await page.locator(p.click).count());
     for (let i = 0; i < n; i++) {

@@ -7,11 +7,18 @@
   // works out itself ("happening now", "on now", "office time") agree with the recorded data.
   const at = Date.parse(here?.dataset.at || '');
   if (at) {
+    // It stops while nobody is here: two quiet minutes after the last touch or key it waits, so a tab left open
+    // over lunch or overnight doesn't ask for an hour or a day that was never recorded.
     const RealDate = Date;
-    const off = at - RealDate.now();
+    const QUIET = 2 * 60_000;
+    const opened = RealDate.now();
+    let last = opened, paused = 0;
+    const now = () => at + Math.min(RealDate.now(), last + QUIET) - opened - paused;
+    const here = () => { const t = RealDate.now(); paused += Math.max(0, t - last - QUIET); last = t; };
+    for (const e of ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchstart', 'focus']) addEventListener(e, here, { capture: true, passive: true });
     class CopyDate extends RealDate {
-      constructor(...a) { if (a.length) super(...a); else super(RealDate.now() + off); }
-      static now() { return RealDate.now() + off; }
+      constructor(...a) { if (a.length) super(...a); else super(now()); }
+      static now() { return now(); }
     }
     window.Date = CopyDate;
   }
