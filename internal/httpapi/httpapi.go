@@ -31,6 +31,8 @@ type Options struct {
 	// Demo marks the public demo: the web app says the data is made up, and webhook
 	// endpoints may only point at the built-in sandbox receiver.
 	Demo bool
+	// NoAuth opens every route to anyone. Only the public demo, and tests, run like this.
+	NoAuth bool
 	// SandboxBase is how the server reaches itself, e.g. http://127.0.0.1:8080. The
 	// sandbox receiver's URLs start with it.
 	SandboxBase string
@@ -51,59 +53,66 @@ func New(l *ledger.Ledger, log *slog.Logger, opts ...Options) http.Handler {
 	mux.Handle("GET /", http.FileServerFS(web.FS))
 	mux.HandleFunc("GET /config", a.config)
 	mux.HandleFunc("GET /healthz", a.health)
-	mux.HandleFunc("GET /metrics", a.prometheus)
-	mux.HandleFunc("GET /stats", a.stats)
+	mux.HandleFunc("GET /metrics", a.need(ledger.ScopeRead, a.prometheus))
+	mux.HandleFunc("GET /stats", a.need(ledger.ScopeRead, a.stats))
 
-	mux.HandleFunc("GET /customers", a.listCustomers)
-	mux.HandleFunc("POST /customers", a.createCustomer)
-	mux.HandleFunc("GET /customers/{id}", a.getCustomer)
+	mux.HandleFunc("GET /customers", a.need(ledger.ScopeRead, a.listCustomers))
+	mux.HandleFunc("POST /customers", a.need(ledger.ScopeWrite, a.createCustomer))
+	mux.HandleFunc("GET /customers/{id}", a.need(ledger.ScopeRead, a.getCustomer))
 
-	mux.HandleFunc("GET /accounts", a.listAccounts)
-	mux.HandleFunc("POST /accounts", a.createAccount)
-	mux.HandleFunc("GET /accounts/{id}", a.getAccount)
-	mux.HandleFunc("PATCH /accounts/{id}", a.updateAccount)
-	mux.HandleFunc("GET /accounts/{id}/entries", a.listEntries)
+	mux.HandleFunc("GET /accounts", a.need(ledger.ScopeRead, a.listAccounts))
+	mux.HandleFunc("POST /accounts", a.need(ledger.ScopeWrite, a.createAccount))
+	mux.HandleFunc("GET /accounts/{id}", a.need(ledger.ScopeRead, a.getAccount))
+	mux.HandleFunc("PATCH /accounts/{id}", a.need(ledger.ScopeAdmin, a.updateAccount))
+	mux.HandleFunc("GET /accounts/{id}/entries", a.need(ledger.ScopeRead, a.listEntries))
 
-	mux.HandleFunc("GET /transfers", a.listTransfers)
-	mux.HandleFunc("POST /transfers", a.createTransfer)
-	mux.HandleFunc("GET /transfers/{id}", a.getTransfer)
-	mux.HandleFunc("POST /transfers/{id}/reverse", a.reverseTransfer)
+	mux.HandleFunc("GET /transfers", a.need(ledger.ScopeRead, a.listTransfers))
+	mux.HandleFunc("POST /transfers", a.need(ledger.ScopeWrite, a.createTransfer))
+	mux.HandleFunc("GET /transfers/{id}", a.need(ledger.ScopeRead, a.getTransfer))
+	mux.HandleFunc("POST /transfers/{id}/reverse", a.need(ledger.ScopeWrite, a.reverseTransfer))
 
-	mux.HandleFunc("GET /events", a.listEvents)
-	mux.HandleFunc("GET /webhooks/endpoints", a.listEndpoints)
-	mux.HandleFunc("POST /webhooks/endpoints", a.createEndpoint)
-	mux.HandleFunc("PATCH /webhooks/endpoints/{id}", a.updateEndpoint)
-	mux.HandleFunc("DELETE /webhooks/endpoints/{id}", a.deleteEndpoint)
-	mux.HandleFunc("GET /webhooks/deliveries", a.listDeliveries)
-	mux.HandleFunc("GET /webhooks/deliveries/{id}", a.getDelivery)
-	mux.HandleFunc("POST /webhooks/deliveries/{id}/retry", a.retryDelivery)
+	mux.HandleFunc("GET /events", a.need(ledger.ScopeRead, a.listEvents))
+	mux.HandleFunc("GET /webhooks/endpoints", a.need(ledger.ScopeAdmin, a.listEndpoints))
+	mux.HandleFunc("POST /webhooks/endpoints", a.need(ledger.ScopeAdmin, a.createEndpoint))
+	mux.HandleFunc("PATCH /webhooks/endpoints/{id}", a.need(ledger.ScopeAdmin, a.updateEndpoint))
+	mux.HandleFunc("DELETE /webhooks/endpoints/{id}", a.need(ledger.ScopeAdmin, a.deleteEndpoint))
+	mux.HandleFunc("GET /webhooks/deliveries", a.need(ledger.ScopeRead, a.listDeliveries))
+	mux.HandleFunc("GET /webhooks/deliveries/{id}", a.need(ledger.ScopeRead, a.getDelivery))
+	mux.HandleFunc("POST /webhooks/deliveries/{id}/retry", a.need(ledger.ScopeAdmin, a.retryDelivery))
 
-	mux.HandleFunc("POST /reconciliations", a.reconcile)
+	mux.HandleFunc("POST /reconciliations", a.need(ledger.ScopeRead, a.reconcile))
+	mux.HandleFunc("GET /sandbox/statement.csv", a.need(ledger.ScopeRead, a.sampleStatement))
 
-	// A receiver to point webhooks at, and a sample bank statement, so the
-	// features can be tried without another service.
+	// A receiver to point webhooks at, so they can be tried without another service.
 	mux.HandleFunc("POST /sandbox/receiver/{mode}", a.receiver.receive)
-	mux.HandleFunc("GET /sandbox/receiver/log", a.receiver.log)
-	mux.HandleFunc("GET /sandbox/statement.csv", a.sampleStatement)
+	mux.HandleFunc("GET /sandbox/receiver/log", a.need(ledger.ScopeRead, a.receiver.log))
 	return a.instrument(mux)
 }
 
 const maxBody = 1 << 16 // 64 KiB is plenty for these requests
 
+// health answers load balancers, without a key. The deep check reads every entry, so it
+// needs one: otherwise anybody could keep the database busy with it.
 func (a *API) health(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Query().Get("deep") == "1" {
-		if err := a.ledger.CheckInvariants(r.Context()); err != nil {
-			a.log.Error("invariant check failed", "err", err)
-			writeJSON(w, http.StatusInternalServerError, map[string]string{"status": "books do not balance"})
-			return
-		}
+		a.need(ledger.ScopeRead, a.checkBooks)(w, r)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+}
+
+func (a *API) checkBooks(w http.ResponseWriter, r *http.Request) {
+	if err := a.ledger.CheckInvariants(r.Context()); err != nil {
+		a.log.Error("invariant check failed", "err", err)
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"status": "books do not balance"})
+		return
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 }
 
 func (a *API) config(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
-		"demo": a.opts.Demo, "event_types": ledger.EventTypes, "sandbox_receiver": a.opts.SandboxBase + "/sandbox/receiver/",
+		"demo": a.opts.Demo, "needs_key": !a.opts.NoAuth, "event_types": ledger.EventTypes, "sandbox_receiver": a.opts.SandboxBase + "/sandbox/receiver/",
 	})
 }
 
@@ -545,6 +554,7 @@ func writeError(w http.ResponseWriter, status int, msg string) {
 type statusRecorder struct {
 	http.ResponseWriter
 	status int
+	key    string // the prefix of the API key used, if any
 }
 
 func (s *statusRecorder) WriteHeader(code int) {
@@ -558,6 +568,11 @@ func (a *API) instrument(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
 		rec := &statusRecorder{ResponseWriter: w, status: http.StatusOK}
+		h := w.Header()
+		h.Set("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; "+
+			"object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("Referrer-Policy", "no-referrer")
 		next.ServeHTTP(rec, r)
 		took := time.Since(start)
 		route := r.Pattern
@@ -570,6 +585,6 @@ func (a *API) instrument(next http.Handler) http.Handler {
 			a.metrics.ObserveRequest(route, rec.status, took)
 		}
 		a.log.Info("request", "method", r.Method, "path", r.URL.Path, "route", route, "status", rec.status,
-			"ms", took.Milliseconds())
+			"ms", took.Milliseconds(), "key", rec.key)
 	})
 }

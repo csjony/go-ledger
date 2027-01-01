@@ -48,6 +48,7 @@ async function call(path, { method = 'GET', body, key, raw } = {}) {
   const headers = {};
   if (body !== undefined && !raw) headers['Content-Type'] = 'application/json';
   if (key) headers['Idempotency-Key'] = key;
+  if (S.key) headers.Authorization = `Bearer ${S.key}`;
   const r = await fetch(path, { method, headers, body: raw ?? (body === undefined ? undefined : JSON.stringify(body)) });
   const text = await r.text();
   let data = {};
@@ -543,7 +544,7 @@ views.reconcile = async (el) => {
       <li>${icon('check', 'ok')}<span>Amounts are compared from the account's side: money in is positive.</span></li>
       <li>${icon('check', 'ok')}<span>The sample comes from the bank account's last week, with a bank fee, a payout still in transit and one amount off by a euro.</span></li></ul></div></section></div>
     <div id="r-out" class="mt" aria-live="polite"></div>`;
-  $('r-sample').onclick = async () => { const r = await fetch(`/sandbox/statement.csv?account_id=${$('r-acc').value}`); if (!r.ok) return; $('r-csv').value = await r.text(); $('r-csv').focus(); };
+  $('r-sample').onclick = async () => { const r = await call(`/sandbox/statement.csv?account_id=${$('r-acc').value}`); if (!r.ok) return; $('r-csv').value = r.data.text; $('r-csv').focus(); };
   $('r-go').onclick = async () => {
     const r = await call(`/reconciliations?account_id=${$('r-acc').value}`, { method: 'POST', raw: $('r-csv').value });
     if (!r.ok) { $('r-out').innerHTML = `<div class="result bad">${icon('triangle-alert')}<div>${esc(r.data.error)}</div></div>`; return; }
@@ -584,7 +585,7 @@ views.developers = async (el) => {
       ['POST', '/webhooks/endpoints', 'Subscribe to events'], ['POST', '/webhooks/deliveries/{id}/retry', 'Send a delivery again'], ['POST', '/reconciliations', 'Compare a bank CSV with the ledger'],
       ['GET', '/stats', 'Numbers for this console'], ['GET', '/metrics', 'Prometheus metrics'], ['GET', '/healthz?deep=1', 'Check the books']].map(([m, p, w]) => `<tr><td class="c-side"><span class="badge method ${m === 'GET' ? '' : 'posted'}">${m}</span></td><td class="c-main"><code>${p}</code></td><td class="c-meta small muted">${w}</td></tr>`).join('')}</tbody></table></section>
     <section class="panel"><div class="panel-head"><h2>Prometheus metrics</h2><a class="small" href="/metrics">Open /metrics</a></div><div class="panel-body"><pre id="prom" tabindex="0" aria-label="Prometheus metrics">Loading…</pre></div></section></div>`;
-  fetch('/metrics').then((r) => r.text()).then((t) => { if ($('prom')) $('prom').textContent = t.split('\n').filter((l) => !l.includes('_bucket') || l.includes('route="POST /transfers"')).slice(0, 60).join('\n'); });
+  call('/metrics').then((r) => r.data.text || '').then((t) => { if ($('prom')) $('prom').textContent = t.split('\n').filter((l) => !l.includes('_bucket') || l.includes('route="POST /transfers"')).slice(0, 60).join('\n'); });
   $('race').onclick = async () => {
     const a = Number($('s-a').value), b = Number($('s-b').value);
     if (a === b) { $('race-out').innerHTML = `<div class="result bad">${icon('triangle-alert')}<div>Pick two different wallets.</div></div>`; return; }
@@ -635,9 +636,28 @@ async function render() {
   el.setAttribute('aria-busy', 'false');
 }
 
+// Outside the public demo the API wants a key. It's kept for this tab only.
+function askForKey(note = '') {
+  return new Promise((done) => {
+    modal('Open the ledger with an API key', `<p class="sub">Make one on the server with <code>server keys create -name console -scopes read,write,admin</code>. It stays in this tab and is forgotten when you close it.</p>
+      <label>API key<input name="key" type="password" autocomplete="off" required placeholder="ledger_…"></label>`, async (f) => {
+      S.key = String(f.get('key')).trim();
+      const r = await call('/accounts');
+      if (r.status === 401 || r.status === 403) { S.key = ''; throw new Error(r.status === 403 ? 'This key can’t read accounts. Use one with the read scope.' : 'The ledger doesn’t know this key.'); }
+      sessionStorage.setItem('ledger:key', S.key);
+      done();
+    }, 'Open');
+    $('modal-error').textContent = note;
+  });
+}
+
 async function start() {
   try {
     const cfg = await get('/config');
+    if (cfg.needs_key) {
+      S.key = sessionStorage.getItem('ledger:key') || '';
+      if (!S.key || (await call('/accounts')).status === 401) { sessionStorage.removeItem('ledger:key'); S.key = ''; await askForKey(); }
+    }
     S.demo = cfg.demo; S.eventTypes = cfg.event_types; S.sandbox = cfg.sandbox_receiver;
     $('demo-banner').hidden = !cfg.demo;
     await refreshAccounts();

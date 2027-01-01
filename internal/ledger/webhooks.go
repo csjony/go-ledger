@@ -17,6 +17,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -279,11 +280,16 @@ type DeliveryResult struct {
 	Duration  time.Duration
 }
 
+// How many deliveries one worker sends at the same time. Together with the 5 s limit on
+// each, a full batch is over well inside the one-minute lease.
+const sendersPerWorker = 8
+
 // DeliverDue sends up to batch due deliveries and returns what happened to each.
 //
-// Deliveries are claimed with FOR UPDATE SKIP LOCKED and a short lease, so several
-// worker processes can run side by side without sending the same delivery twice at
-// once. Delivery is at least once: receivers should de-duplicate on the event id.
+// Deliveries are claimed with FOR UPDATE SKIP LOCKED and a one-minute lease, so several
+// worker processes can run side by side without sending the same delivery twice at once.
+// They go out side by side too: an endpoint that hangs holds up itself, not everyone
+// behind it. Delivery is at least once: receivers should de-duplicate on the event id.
 func (l *Ledger) DeliverDue(ctx context.Context, client *http.Client, batch int) ([]DeliveryResult, error) {
 	rows, err := l.pool.Query(ctx, `
 		UPDATE webhook_deliveries SET next_attempt_at = now() + interval '1 minute'
@@ -295,10 +301,6 @@ func (l *Ledger) DeliverDue(ctx context.Context, client *http.Client, batch int)
 	if err != nil {
 		return nil, err
 	}
-	type job struct {
-		id, eventID, endpointID int64
-		attempts                int
-	}
 	jobs, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (job, error) {
 		var j job
 		err := r.Scan(&j.id, &j.eventID, &j.endpointID, &j.attempts)
@@ -307,49 +309,82 @@ func (l *Ledger) DeliverDue(ctx context.Context, client *http.Client, batch int)
 	if err != nil {
 		return nil, err
 	}
-	var results []DeliveryResult
+	var (
+		wg      sync.WaitGroup
+		mu      sync.Mutex
+		results []DeliveryResult
+		errs    []error
+		slots   = make(chan struct{}, sendersPerWorker)
+	)
 	for _, j := range jobs {
-		var u, secret string
-		if err := l.pool.QueryRow(ctx, `SELECT url, secret FROM webhook_endpoints WHERE id = $1`, j.endpointID).
-			Scan(&u, &secret); err != nil {
-			continue // the endpoint was deleted; its deliveries went with it
-		}
-		body, err := l.eventBody(ctx, j.eventID)
-		if err != nil {
-			return results, err
-		}
-		code, sendErr, took := send(ctx, client, u, secret, j.endpointID, j.eventID, body)
-		ok := sendErr == "" && code >= 200 && code < 300
-		if !ok && sendErr == "" {
-			sendErr = fmt.Sprintf("HTTP %d", code)
-		}
-		var codePtr *int
-		if code > 0 {
-			codePtr = &code
-		}
-		attempts := j.attempts + 1
-		status, next := "pending", time.Now()
-		switch {
-		case ok:
-			status = "succeeded"
-		case attempts > len(Backoff):
-			status = "failed"
-		default:
-			next = next.Add(Backoff[attempts-1])
-		}
-		batchQ := &pgx.Batch{}
-		batchQ.Queue(`INSERT INTO webhook_attempts (delivery_id, status_code, error, duration_ms) VALUES ($1, $2, $3, $4)`,
-			j.id, codePtr, sendErr, int(took.Milliseconds()))
-		batchQ.Queue(`
-			UPDATE webhook_deliveries SET status = $2, attempts = $3, next_attempt_at = $4, last_status_code = $5,
-			       last_error = $6, delivered_at = CASE WHEN $2 = 'succeeded' THEN now() END
-			WHERE id = $1`, j.id, status, attempts, next, codePtr, sendErr)
-		if err := l.pool.SendBatch(ctx, batchQ).Close(); err != nil {
-			return results, err
-		}
-		results = append(results, DeliveryResult{Succeeded: ok, Duration: took})
+		wg.Go(func() {
+			slots <- struct{}{}
+			defer func() { <-slots }()
+			res, err := l.deliver(ctx, client, j)
+			mu.Lock()
+			defer mu.Unlock()
+			if err != nil {
+				errs = append(errs, err)
+			} else if res != nil {
+				results = append(results, *res)
+			}
+		})
 	}
-	return results, nil
+	wg.Wait()
+	return results, errors.Join(errs...)
+}
+
+// job is a delivery this worker has claimed.
+type job struct {
+	id, eventID, endpointID int64
+	attempts                int
+}
+
+// deliver sends one delivery and records the attempt. It returns nil when there's nothing
+// to send any more, because the endpoint was deleted in the meantime.
+func (l *Ledger) deliver(ctx context.Context, client *http.Client, j job) (*DeliveryResult, error) {
+	var u, secret string
+	err := l.pool.QueryRow(ctx, `SELECT url, secret FROM webhook_endpoints WHERE id = $1`, j.endpointID).Scan(&u, &secret)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil // deleted; its deliveries went with it
+	}
+	if err != nil {
+		return nil, err
+	}
+	body, err := l.eventBody(ctx, j.eventID)
+	if err != nil {
+		return nil, err
+	}
+	code, sendErr, took := send(ctx, client, u, secret, j.endpointID, j.eventID, body)
+	ok := sendErr == "" && code >= 200 && code < 300
+	if !ok && sendErr == "" {
+		sendErr = fmt.Sprintf("HTTP %d", code)
+	}
+	var codePtr *int
+	if code > 0 {
+		codePtr = &code
+	}
+	attempts := j.attempts + 1
+	status, next := "pending", time.Now()
+	switch {
+	case ok:
+		status = "succeeded"
+	case attempts > len(Backoff):
+		status = "failed"
+	default:
+		next = next.Add(Backoff[attempts-1])
+	}
+	q := &pgx.Batch{}
+	q.Queue(`INSERT INTO webhook_attempts (delivery_id, status_code, error, duration_ms) VALUES ($1, $2, $3, $4)`,
+		j.id, codePtr, sendErr, int(took.Milliseconds()))
+	q.Queue(`
+		UPDATE webhook_deliveries SET status = $2, attempts = $3, next_attempt_at = $4, last_status_code = $5,
+		       last_error = $6, delivered_at = CASE WHEN $2 = 'succeeded' THEN now() END
+		WHERE id = $1`, j.id, status, attempts, next, codePtr, sendErr)
+	if err := l.pool.SendBatch(ctx, q).Close(); err != nil {
+		return nil, err
+	}
+	return &DeliveryResult{Succeeded: ok, Duration: took}, nil
 }
 
 func send(ctx context.Context, client *http.Client, u, secret string, endpointID, eventID int64, body []byte) (int, string, time.Duration) {

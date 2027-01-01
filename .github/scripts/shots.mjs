@@ -7,7 +7,7 @@ const axePath = createRequire(import.meta.url).resolve('axe-core/axe.min.js');
 
 const [base, out] = process.argv.slice(2);
 const browser = await chromium.launch();
-const page = await browser.newPage({ viewport: { width: 1440, height: 940 }, deviceScaleFactor: 2 });
+const page = await browser.newPage({ bypassCSP: true, viewport: { width: 1440, height: 940 }, deviceScaleFactor: 2 });
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
 page.on('response', (r) => { if (r.status() >= 500) errors.push(`${r.status()} ${r.url()}`); });
@@ -83,7 +83,7 @@ await page.locator('#books-out .result.ok').waitFor();
 await shot('developers');
 
 // A phone-sized picture of the overview.
-const phone = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+const phone = await browser.newPage({ bypassCSP: true, viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
 await phone.goto(`${base}#/home`);
 await phone.locator('.chart rect').first().waitFor();
 await phone.waitForTimeout(500);

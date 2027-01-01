@@ -26,7 +26,7 @@ func New(t *testing.T) *ledger.Ledger {
 	}
 	t.Cleanup(pool.Close)
 	if _, err := pool.Exec(ctx, `DROP TABLE IF EXISTS webhook_attempts, webhook_deliveries, webhook_endpoints, events,
-		entries, transfers, accounts, customers CASCADE`); err != nil {
+		entries, transfers, accounts, customers, api_keys CASCADE`); err != nil {
 		t.Fatal(err)
 	}
 	l := ledger.New(pool)

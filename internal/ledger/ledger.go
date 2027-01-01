@@ -96,23 +96,35 @@ func New(pool *pgxpool.Pool) *Ledger { return &Ledger{pool: pool} }
 // Pool is the connection pool, for the reports in this package's callers' tests.
 func (l *Ledger) Pool() *pgxpool.Pool { return l.pool }
 
-// Migrate applies the embedded SQL files in name order. Each file is idempotent.
+// migrationLock is an arbitrary number that every copy of this service agrees on.
+const migrationLock = 7_240_113
+
+// Migrate applies the embedded SQL files in name order, all or nothing. Each file is
+// idempotent, and a lock makes copies of the service that start together take turns.
 func (l *Ledger) Migrate(ctx context.Context) error {
 	names, err := fs.Glob(migrations.FS, "*.sql")
 	if err != nil {
 		return err
 	}
 	sort.Strings(names)
+	tx, err := l.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx) //nolint:errcheck // no-op after Commit
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock($1)`, migrationLock); err != nil {
+		return err
+	}
 	for _, name := range names {
 		sql, err := migrations.FS.ReadFile(name)
 		if err != nil {
 			return err
 		}
-		if _, err := l.pool.Exec(ctx, string(sql)); err != nil {
+		if _, err := tx.Exec(ctx, string(sql)); err != nil {
 			return fmt.Errorf("migration %s: %w", name, err)
 		}
 	}
-	return nil
+	return tx.Commit(ctx)
 }
 
 var currencyRe = regexp.MustCompile(`^[A-Z]{3}$`)

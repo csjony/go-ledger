@@ -27,7 +27,7 @@ func do(t *testing.T, h http.Handler, method, path, key, body string) (*httptest
 }
 
 func TestTransferOverHTTP(t *testing.T) {
-	h := httpapi.New(testdb.New(t), slog.New(slog.NewTextHandler(io.Discard, nil)))
+	h := httpapi.New(testdb.New(t), slog.New(slog.NewTextHandler(io.Discard, nil)), httpapi.Options{NoAuth: true})
 
 	rec, _ := do(t, h, "POST", "/accounts", "", `{"name":"bank","currency":"EUR","allow_overdraft":true}`)
 	if rec.Code != http.StatusCreated {
@@ -64,7 +64,7 @@ func TestTransferOverHTTP(t *testing.T) {
 
 func TestDeclinesReversalsAndConsoleRoutes(t *testing.T) {
 	h := httpapi.New(testdb.New(t), slog.New(slog.NewTextHandler(io.Discard, nil)),
-		httpapi.Options{Demo: true, SandboxBase: "http://127.0.0.1:9999"})
+		httpapi.Options{Demo: true, NoAuth: true, SandboxBase: "http://127.0.0.1:9999"})
 	do(t, h, "POST", "/customers", "", `{"name":"Café Lumen","kind":"business","country":"DE"}`)
 	do(t, h, "POST", "/accounts", "", `{"name":"bank","currency":"EUR","allow_overdraft":true}`)
 	do(t, h, "POST", "/accounts", "", `{"name":"shop","currency":"EUR","customer_id":1}`)

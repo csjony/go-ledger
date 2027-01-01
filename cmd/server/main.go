@@ -1,9 +1,15 @@
-// Command server runs the ledger HTTP API.
+// Command server runs the ledger HTTP API, and manages its API keys:
+//
+//	server                                            run the API
+//	server keys create -name billing -scopes read,write
+//	server keys list
+//	server keys revoke 3
 package main
 
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"math/rand/v2"
 	"net/http"
@@ -23,6 +29,13 @@ import (
 
 func main() {
 	log := slog.New(slog.NewJSONHandler(os.Stdout, nil))
+	if len(os.Args) > 1 {
+		if err := command(os.Args[1:], os.Stdout); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(2)
+		}
+		return
+	}
 	if err := run(log); err != nil {
 		log.Error("server stopped", "err", err)
 		os.Exit(1)
@@ -62,6 +75,17 @@ func run(log *slog.Logger) error {
 		})
 	}
 
+	// Without the demo, every route but the health check needs an API key.
+	if !isDemo {
+		keys, err := l.ListKeys(ctx)
+		if err != nil {
+			return err
+		}
+		if len(keys) == 0 {
+			log.Warn("no API keys yet, so nobody can use the API: run `server keys create -name console -scopes read,write,admin`")
+		}
+	}
+
 	reg := metrics.New()
 	// The webhook worker. In the demo it may call the server itself (the sandbox
 	// receiver); otherwise internal addresses are refused.
@@ -83,7 +107,7 @@ func run(log *slog.Logger) error {
 	addr := ":" + port
 	srv := &http.Server{
 		Addr:              addr,
-		Handler:           httpapi.New(l, log, httpapi.Options{Demo: isDemo, SandboxBase: sandbox, Metrics: reg}),
+		Handler:           httpapi.New(l, log, httpapi.Options{Demo: isDemo, NoAuth: isDemo, SandboxBase: sandbox, Metrics: reg}),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
 		WriteTimeout:      10 * time.Second,
