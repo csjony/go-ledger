@@ -81,7 +81,7 @@
         <div class="card"><h3>Checks</h3><ul><li>25 tests against a real PostgreSQL, with the race detector</li><li>Every route tried with every API key scope</li><li>The database refuses to edit history</li><li>Docker image built in CI</li><li>Playwright drives the console for these pictures</li></ul><div class="chips"><span>go test -race</span><span>Docker</span><span>Playwright</span></div></div>
       </div>
       <h3 style="margin:32px 0 10px;font-size:18px">Run it yourself</h3>
-      <pre><code>git clone https://github.com/csjony/go-ledger && cd go-ledger
+      <pre tabindex="0"><code>git clone https://github.com/csjony/go-ledger && cd go-ledger
 LEDGER_DEMO=true docker compose up --build   # the console on http://localhost:8080
 make test                                    # go test -race -p 1 ./... against PostgreSQL</code></pre>
     </section>

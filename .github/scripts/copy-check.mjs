@@ -46,6 +46,23 @@ for (const hours of [0, 14]) {
     await page.context().close();
   }
 }
+
+// The front page on a desktop and a phone: no picture out of proportion, nothing wider than the screen.
+for (const width of [1440, 390]) {
+  const page = await (await browser.newContext({ viewport: { width, height: 900 } })).newPage();
+  await page.goto(root.replace(/app\/$/, ''));
+  const faults = await page.evaluate(async () => {
+    for (const img of document.images) img.loading = 'eager';
+    await Promise.all([...document.images].map((img) => img.decode().catch(() => {})));
+    const squashed = [...document.images].filter((img) => {
+      const { width, height } = img.getBoundingClientRect();
+      return !img.naturalWidth || Math.abs(width / height / (img.naturalWidth / img.naturalHeight) - 1) > 0.03;
+    });
+    const wide = document.documentElement.scrollWidth - innerWidth;
+    return [...squashed.map((img) => `${img.getAttribute('src')} is missing or out of proportion`), ...(wide > 0 ? [`${wide}px too wide`] : [])];
+  });
+  bad.push(...faults.map((f) => `front page at ${width}px: ${f}`));
+}
 await browser.close();
 server.close();
 if (bad.length) { console.error([...new Set(bad)].join('\n')); process.exit(1); }
